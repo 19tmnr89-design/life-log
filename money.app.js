@@ -25,8 +25,12 @@ const put = a => { localStorage.setItem(KEY, JSON.stringify(a)); _map = null;
                    window.dispatchEvent(new CustomEvent("money:changed")); };
 
 /* sync.js の和集合マージ用。筋トレ用の指紋では潰れてしまうので差し替える。
-   同額・同カテゴリの記録が同じ日に複数あり得るので、内容ではなく id で判定する。 */
-window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);
+   同額・同カテゴリの記録が同じ日に複数あり得るので、内容ではなく id で判定する。
+   ただし資産の残高は「月＋口座」で1件しかあり得ないので、そちらで判定する。
+   id で判定していた頃、同期が止まっている間に PC とスマホの両方で同じ月を保存すると
+   別 id の2件が和集合で両方残り、推移グラフの合計がその月だけ2倍になった（2026年10月分）。
+   この指紋にしておくと、次に同期でマージしたときに重複が1件にまとまる。 */
+window.SYNC_FINGERPRINT = r => r.k === "a" ? `a|${r.d}|${r.a}` : (r.id || JSON.stringify(r));
 
 /* ---- レコードの形 -------------------------------------------------------
    取引   {k:"t",  id, d:"YYYY-MM-DD", s:内容, m:円, n?:補足, t?:"i"（収入のときだけ）}
@@ -571,9 +575,12 @@ $("assetMode").addEventListener("click", e => {
 function assetSeries(){
   const accs = accounts(), byId = {};
   accs.forEach(a => byId[a.a] = a);
+  /* 同じ月・同じ口座の記録が重複していても1件として数える（後のものを採用。
+     残高入力画面の lastAssetSnapshot と同じ扱い）。同期でまとまる前でもグラフが2倍にならないように。 */
+  const one = {};
+  for(const r of recs()) if(r.k === "a") one[r.d + "|" + r.a] = r;
   const byDate = {};
-  for(const r of recs()){
-    if(r.k !== "a") continue;
+  for(const r of Object.values(one)){
     const g = byId[r.a] ? byId[r.a].grp : "その他";
     (byDate[r.d] ||= {});
     byDate[r.d][g] = (byDate[r.d][g] || 0) + r.m;
