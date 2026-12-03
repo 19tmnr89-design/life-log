@@ -116,6 +116,8 @@ input[type="number"], input[type="month"] {
 .dlg-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
 .dlg-head h2 { flex: 1; font-size: 18px; }
 .dlg-x { background: var(--panel2); color: var(--sub); border: 1px solid var(--line2); border-radius: 8px; width: 34px; height: 34px; font-size: 15px; cursor: pointer; flex-shrink: 0; }
+.box-label { font-size: 12px; color: var(--sub); font-weight: 700; margin: 4px 0 4px; }
+.book-note.sum { border-left: 3px solid var(--line2); }
 .book-note { white-space: pre-wrap; background: var(--panel2); border-radius: 8px; padding: 11px 13px; margin-bottom: 10px; font-size: 14px; }
 .detail-h { font-size: 14px; color: var(--sub); margin: 18px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 

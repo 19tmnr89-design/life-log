@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#11141a">
 <title>読書・鑑賞記録</title>
-<link rel="stylesheet" href="dokusho.css?v=20261204b">
+<link rel="stylesheet" href="dokusho.css?v=20261204c">
 </head>
 <body>
 
@@ -88,6 +88,10 @@
           <input type="date" id="f-date">
           <input type="month" id="f-month" hidden>
         </div>
+      </div>
+      <div class="field" id="fw-sum" hidden>
+        <label for="f-sum">概要（あらすじ）</label>
+        <textarea id="f-sum" rows="4" placeholder="どんな作品か、あらすじ"></textarea>
       </div>
       <div class="field">
         <label for="f-note" id="f-note-label">感想・結論</label>
@@ -196,7 +200,7 @@
   <div class="dialog" id="book-dialog"></div>
 </div>
 
-<script src="dokusho.app.js?v=20261204b"></script>
+<script src="dokusho.app.js?v=20261204c"></script>
 <script>
   window.SYNC_APP = "dokusho";
   window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);

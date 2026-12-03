@@ -4,11 +4,12 @@
  * 記録は k で種類が分かれる（money-log / furusato と同じ考え方）。
  *   作品 {k:"book", id, cat:"本"|"アニメ"|"映画", t:タイトル, au:著者, kind:"書籍"|"電子書籍",
  *         st:状態, r:評価0〜5（0.5刻み。0=なし）, d:"YYYY-MM-DD" か "YYYY-MM"（月まで）,
- *         yr:公開年, ep:話数, note:感想}
+ *         yr:公開年, ep:話数, sum:概要（あらすじ）, note:感想}
  *   メモ {k:"memo", id, b:作品のid, tx:本文（改行あり）, d:"YYYY-MM-DD"}
  *
  * - 最初は本だけのアプリとして作ったので、cat の無い作品は「本」として扱う（catOf）。保存し直しはしない。
- * - au / kind は本だけ、yr はアニメ・映画、ep はアニメだけで使う。
+ * - au / kind は本だけ、yr / sum はアニメ・映画、ep はアニメだけで使う。
+ *   （アニメの Notion の記録は「あらすじ・感想」が1つの欄で、詳細画面で概要と感想が混ざって見にくかったため sum を分けた）
  * - 状態の言葉は種類ごとに違う（読了／見た など）ので、集計や絞り込みは PHASE（途中・済み・これから）で揃える。
  * - k:"book" という名前は本だけだったころの名残り。データを読み替えずに済むよう、そのままにしている。
  *
@@ -24,8 +25,8 @@
 const STORAGE_KEY = "dokusho-log-v1";
 const CATS = {
   "本":   { icon: "📚", unit: "冊", st: ["読書中", "読了", "読みたい"], verb: "読んだ", memo: "💡 メモ（学び・引用）", memoShort: "メモ", date: "読了日", noteHint: "この本で一番伝えたいこと、読んで思ったこと" },
-  "アニメ": { icon: "📺", unit: "作品", st: ["視聴中", "見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "あらすじ、よかったところ、キャラクター" },
-  "映画": { icon: "🎬", unit: "本", st: ["見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "あらすじ、よかったところ" },
+  "アニメ": { icon: "📺", unit: "作品", st: ["視聴中", "見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "よかったところ、心に残ったこと、キャラクター" },
+  "映画": { icon: "🎬", unit: "本", st: ["見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "よかったところ、心に残ったこと" },
 };
 const CAT_NAMES = Object.keys(CATS);
 const KINDS = ["書籍", "電子書籍"];
@@ -124,7 +125,7 @@ function renderShelf() {
     if (view.shelfPhase && phaseOf(w) !== view.shelfPhase) return false;
     if (view.shelfYear && yearOf(w) !== view.shelfYear) return false;
     if (!ws.length) return true;
-    const hay = [w.t, w.au, w.note, w.kind, w.ep, w.yr, ...memosOf(w.id).map(m => m.tx)].join("\n").toLowerCase();
+    const hay = [w.t, w.au, w.sum, w.note, w.kind, w.ep, w.yr, ...memosOf(w.id).map(m => m.tx)].join("\n").toLowerCase();
     return ws.every(x => hay.includes(x));
   });
 
@@ -178,7 +179,8 @@ function renderBookDialog() {
       ${w.yr ? `<span>${w.yr}年公開</span>` : ""}
       ${w.ep ? `<span>${esc(w.ep)}</span>` : ""}
     </div>
-    ${w.note ? `<div class="book-note">${esc(w.note)}</div>` : ""}
+    ${w.sum ? `<div class="box-label">概要</div><div class="book-note sum">${esc(w.sum)}</div>` : ""}
+    ${w.note ? `<div class="box-label">${catOf(w) === "本" ? "感想・結論" : "感想"}</div><div class="book-note">${esc(w.note)}</div>` : ""}
     <div class="btn-row"><button type="button" class="btn-sub" data-act="edit">✏️ 情報を直す</button></div>
 
     <h3 class="detail-h">${c.memo}（${ms.length}件）</h3>
@@ -260,8 +262,9 @@ function applyCat(cat, keepPhase) {
   $("fw-kind").hidden = cat !== "本";
   $("fw-year").hidden = cat === "本";
   $("fw-ep").hidden = cat !== "アニメ";
+  $("fw-sum").hidden = cat === "本";
   $("f-date-label").textContent = c.date;
-  $("f-note-label").textContent = cat === "本" ? "感想・結論" : "あらすじ・感想";
+  $("f-note-label").textContent = cat === "本" ? "感想・結論" : "感想";
   $("f-note").placeholder = c.noteHint;
 }
 
@@ -289,6 +292,7 @@ function fillForm(w, cat) {
   $("f-year").value = w && w.yr ? w.yr : "";
   $("f-ep").value = w ? w.ep || "" : "";
   $("f-note").value = w ? w.note || "" : "";
+  $("f-sum").value = w ? w.sum || "" : "";
   view.rating = w ? w.r || 0 : 0;
   renderStars();
   $("f-cancel").hidden = !w;
@@ -312,12 +316,13 @@ function saveForm() {
     const yr = parseInt($("f-year").value, 10);
     if (yr) data.yr = yr;
     if (cat === "アニメ" && $("f-ep").value.trim()) data.ep = $("f-ep").value.trim();
+    if ($("f-sum").value.trim()) data.sum = $("f-sum").value.trim();
   }
   let id = view.editingId;
   if (id) {
     // 種類を変えたときに前の種類の項目が残らないよう、決まった項目を入れ直す（id・k はそのまま）
     const w = workById(id);
-    ["cat", "au", "kind", "yr", "ep"].forEach(k => delete w[k]);
+    ["cat", "au", "kind", "yr", "ep", "sum"].forEach(k => delete w[k]);
     Object.assign(w, data);
   } else { id = uid(); RECORDS.push({ k: "book", id, ...data }); }
   save();
