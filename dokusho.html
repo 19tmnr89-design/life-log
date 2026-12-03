@@ -4,19 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#11141a">
-<title>読書記録</title>
-<link rel="stylesheet" href="dokusho.css?v=20261204">
+<title>読書・鑑賞記録</title>
+<link rel="stylesheet" href="dokusho.css?v=20261204b">
 </head>
 <body>
 
 <header class="app-header">
   <div class="header-inner">
     <a href="index.html" class="home-link" title="ホームに戻る">←</a>
-    <h1>📚 読書記録</h1>
-    <span class="tagline">読んだ本と、学びのメモ</span>
+    <h1>📚 読書・鑑賞記録</h1>
+    <span class="tagline">本・アニメ・映画と、心に残った言葉</span>
   </div>
   <nav class="tab-bar">
-    <button class="tab-btn active" data-tab="shelf">📚 本棚</button>
+    <button class="tab-btn active" data-tab="shelf">🗂 一覧</button>
     <button class="tab-btn" data-tab="edit">✏️ 記録</button>
     <button class="tab-btn" data-tab="memos">💡 メモ</button>
     <button class="tab-btn" data-tab="stats">📊 振り返り</button>
@@ -30,15 +30,11 @@
   <section id="tab-shelf" class="tab-panel active">
     <div class="card">
       <div class="search-row">
-        <input type="search" id="shelf-q" placeholder="タイトル・著者・感想・メモで探す" autocomplete="off">
+        <input type="search" id="shelf-q" placeholder="タイトル・感想・メモで探す" autocomplete="off">
         <select id="shelf-year" aria-label="読了年"></select>
       </div>
-      <div class="chips" id="shelf-st">
-        <button type="button" class="chip active" data-st="">すべて</button>
-        <button type="button" class="chip" data-st="読書中">読書中</button>
-        <button type="button" class="chip" data-st="読了">読了</button>
-        <button type="button" class="chip" data-st="読みたい">読みたい</button>
-      </div>
+      <div class="chips" id="shelf-cat"></div>
+      <div class="chips sub" id="shelf-st"></div>
       <p class="note" id="shelf-count"></p>
       <div id="shelf-list" class="book-list"></div>
     </div>
@@ -47,39 +43,55 @@
   <!-- ============ 記録（本の追加・修正） ============ -->
   <section id="tab-edit" class="tab-panel">
     <div class="card">
-      <h2 id="edit-title">本を追加</h2>
-      <p class="note">タイトルだけでも保存できます。メモ（学び・引用）は保存後、本棚で本を開いて追加します。</p>
-      <div class="field">
-        <label for="f-title">タイトル</label>
-        <input type="text" id="f-title" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="f-author">著者</label>
-        <input type="text" id="f-author" autocomplete="off">
-      </div>
+      <h2 id="edit-title">作品を追加</h2>
+      <p class="note">タイトルだけでも保存できます。メモ・名言は保存後、一覧で作品を開いて追加します。</p>
       <div class="field-row">
         <div class="field">
-          <label for="f-kind">種別</label>
-          <select id="f-kind"></select>
+          <label for="f-cat">種類</label>
+          <select id="f-cat"></select>
         </div>
         <div class="field">
           <label for="f-status">状態</label>
           <select id="f-status"></select>
         </div>
       </div>
+      <div class="field">
+        <label for="f-title">タイトル</label>
+        <input type="text" id="f-title" autocomplete="off">
+      </div>
+      <div class="field-row">
+        <div class="field" id="fw-author">
+          <label for="f-author">著者</label>
+          <input type="text" id="f-author" autocomplete="off">
+        </div>
+        <div class="field" id="fw-kind">
+          <label for="f-kind">種別</label>
+          <select id="f-kind"></select>
+        </div>
+        <div class="field" id="fw-year" hidden>
+          <label for="f-year">公開年</label>
+          <input type="number" id="f-year" inputmode="numeric" min="1900" max="2100" placeholder="例: 2011">
+        </div>
+        <div class="field" id="fw-ep" hidden>
+          <label for="f-ep">話数</label>
+          <input type="text" id="f-ep" autocomplete="off" placeholder="例: 24話、1期 12話">
+        </div>
+      </div>
       <div class="field-row">
         <div class="field">
-          <label>評価</label>
+          <label>評価 <span class="hint-inline">同じ星をもう一度押すと 0.5 減ります</span></label>
           <div class="stars" id="f-stars"></div>
         </div>
         <div class="field">
-          <label for="f-date">読了日</label>
+          <label for="f-date"><span id="f-date-label">読了日</span>
+            <span class="month-toggle"><input type="checkbox" id="f-monthonly"> 月だけ</span></label>
           <input type="date" id="f-date">
+          <input type="month" id="f-month" hidden>
         </div>
       </div>
       <div class="field">
-        <label for="f-note">感想・結論</label>
-        <textarea id="f-note" rows="5" placeholder="この本で一番伝えたいこと、読んで思ったこと"></textarea>
+        <label for="f-note" id="f-note-label">感想・結論</label>
+        <textarea id="f-note" rows="5"></textarea>
       </div>
       <div class="btn-row">
         <button type="button" id="f-save" class="btn-main">保存</button>
@@ -87,8 +99,7 @@
         <span class="spacer"></span>
         <button type="button" id="f-delete" class="btn-danger" hidden>この本を削除</button>
       </div>
-      <p id="f-msg" class="save-msg" hidden></p>
-    </div>
+          </div>
   </section>
 
   <!-- ============ メモ ============ -->
@@ -100,9 +111,9 @@
       <div class="btn-row"><button type="button" id="memo-shuffle" class="btn-sub">別のメモを出す</button></div>
     </div>
     <div class="card">
-      <h2>すべてのメモ</h2>
+      <h2>すべてのメモ・名言</h2>
       <div class="search-row">
-        <input type="search" id="memo-q" placeholder="メモと本のタイトルで探す" autocomplete="off">
+        <input type="search" id="memo-q" placeholder="メモと作品のタイトルで探す" autocomplete="off">
       </div>
       <p class="note" id="memo-count"></p>
       <div id="memo-list" class="memo-list"></div>
@@ -112,11 +123,12 @@
   <!-- ============ 振り返り ============ -->
   <section id="tab-stats" class="tab-panel">
     <div class="card">
+      <div class="chips" id="stat-cat"></div>
       <div class="summary-grid" id="stat-summary"></div>
     </div>
     <div class="card">
-      <h2>年ごとの冊数</h2>
-      <p class="note">読了日が入っている「読了」の本を数えています。</p>
+      <h2>年ごと</h2>
+      <p class="note" id="stat-years-note"></p>
       <div class="chart-wrap" id="stat-years"></div>
     </div>
     <div class="card">
@@ -158,7 +170,7 @@
     <div class="card">
       <h2>取り込み・バックアップ</h2>
       <p class="note" id="data-count"></p>
-      <p class="note">JSONを読み込むと、まだ無い本・メモだけを追加します（同じものは二重になりません）。
+      <p class="note">JSONを読み込むと、まだ無い作品・メモだけを追加します（同じものは二重になりません）。
         取り込みは1台だけで行い、他の端末へは同期で配ってください。</p>
       <div class="btn-row">
         <label class="btn-main" style="cursor:pointer;">
@@ -172,7 +184,7 @@
 
     <div class="card danger-zone">
       <h2>全データ削除</h2>
-      <p class="note">この端末に保存された本とメモをすべて削除します。元に戻せません（同期中は他の端末からも消えます）。</p>
+      <p class="note">この端末に保存された作品とメモをすべて削除します。元に戻せません（同期中は他の端末からも消えます）。</p>
       <button type="button" id="clear-all" class="btn-danger">すべて削除</button>
     </div>
   </section>
@@ -184,7 +196,7 @@
   <div class="dialog" id="book-dialog"></div>
 </div>
 
-<script src="dokusho.app.js?v=20261204"></script>
+<script src="dokusho.app.js?v=20261204b"></script>
 <script>
   window.SYNC_APP = "dokusho";
   window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);

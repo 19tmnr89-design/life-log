@@ -1,4 +1,4 @@
-/* 読書記録 — furusato.css と同じ配色・部品をもとにしている */
+/* 読書・鑑賞記録 — furusato.css と同じ配色・部品をもとにしている */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 :root {
@@ -79,12 +79,27 @@ main { max-width: 860px; margin: 0 auto; padding: 16px; }
 .book-author { font-size: 12px; color: var(--sub); }
 .book-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--sub); }
 .book-meta.big { font-size: 13px; margin-bottom: 10px; }
-.stars-s { color: var(--star); letter-spacing: 1px; }
+/* 評価: ★5つを --p（評価÷5）の割合まで塗る。0.5 刻みに対応 */
+.stars-s {
+  letter-spacing: 1px; color: transparent;
+  background: linear-gradient(90deg, var(--star) var(--p), var(--line2) var(--p));
+  -webkit-background-clip: text; background-clip: text;
+}
+.rnum { font-size: 12px; color: var(--star); font-weight: 700; }
+.rnum.big { font-size: 15px; margin: 0 8px 0 4px; min-width: 26px; }
+.cat-icon { margin-right: 5px; }
+.chips.sub .chip { font-size: 12px; padding: 3px 10px; }
+.hint-inline { font-weight: 400; font-size: 11px; margin-left: 6px; }
+.month-toggle { float: right; font-weight: 400; display: inline-flex; align-items: center; gap: 4px; }
+input[type="number"], input[type="month"] {
+  width: 100%; padding: 9px 11px; font-size: 14px; font-family: inherit;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 7px; outline: none;
+}
 
 .badge { display: inline-block; font-size: 11px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--sub); white-space: nowrap; }
-.badge.st-読了 { color: var(--accent2); border-color: var(--accent2); }
-.badge.st-読書中 { color: var(--accent); border-color: var(--accent); }
-.badge.st-読みたい { color: var(--warn); border-color: var(--warn); }
+.badge.ph-done { color: var(--accent2); border-color: var(--accent2); }
+.badge.ph-doing { color: var(--accent); border-color: var(--accent); }
+.badge.ph-want { color: var(--warn); border-color: var(--warn); }
 
 /* ---- メモ ---- */
 .memo-list { display: flex; flex-direction: column; gap: 10px; }
@@ -123,6 +138,7 @@ input::placeholder, textarea::placeholder { color: #5d6678; }
 .stars { display: flex; align-items: center; gap: 2px; }
 .star { background: none; border: none; font-size: 28px; line-height: 1; color: var(--line2); cursor: pointer; padding: 2px; }
 .star.on { color: var(--star); }
+.star.half { color: transparent; background: linear-gradient(90deg, var(--star) 50%, var(--line2) 50%); -webkit-background-clip: text; background-clip: text; }
 
 /* ---- ボタン ---- */
 button { font-family: inherit; }
@@ -160,10 +176,10 @@ button { font-family: inherit; }
 .yb > span:first-child { color: var(--sub); display: inline-block; width: 46px; }
 
 .bar-line { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; font-size: 13px; }
-.bar-line .bl-name { width: 80px; flex-shrink: 0; }
+.bar-line .bl-name { width: 104px; flex-shrink: 0; }
 .bar-line .bl-bar { flex: 1; height: 14px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
 .bar-line .bl-bar i { display: block; height: 100%; background: var(--star); }
-.bar-line .bl-val { width: 44px; text-align: right; flex-shrink: 0; }
+.bar-line .bl-val { width: 52px; text-align: right; flex-shrink: 0; }
 
 /* ---- 同期 ---- */
 .sync-status { font-size: 13px; padding: 9px 12px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); margin-bottom: 12px; word-break: break-all; }

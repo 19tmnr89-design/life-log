@@ -1,12 +1,19 @@
-/* 読書記録 — 画面とデータ操作
+/* 読書・鑑賞記録 — 画面とデータ操作（本・アニメ・映画）
  *
  * データの唯一の出所は localStorage["dokusho-log-v1"] の配列。
  * 記録は k で種類が分かれる（money-log / furusato と同じ考え方）。
- *   本   {k:"book", id, t:タイトル, au:著者, kind:種別, st:状態, r:評価0-5（0=なし）, d:読了日"YYYY-MM-DD", note:感想・結論}
- *   メモ {k:"memo", id, b:本のid, tx:本文（改行あり）, d:"YYYY-MM-DD"}
+ *   作品 {k:"book", id, cat:"本"|"アニメ"|"映画", t:タイトル, au:著者, kind:"書籍"|"電子書籍",
+ *         st:状態, r:評価0〜5（0.5刻み。0=なし）, d:"YYYY-MM-DD" か "YYYY-MM"（月まで）,
+ *         yr:公開年, ep:話数, note:感想}
+ *   メモ {k:"memo", id, b:作品のid, tx:本文（改行あり）, d:"YYYY-MM-DD"}
+ *
+ * - 最初は本だけのアプリとして作ったので、cat の無い作品は「本」として扱う（catOf）。保存し直しはしない。
+ * - au / kind は本だけ、yr はアニメ・映画、ep はアニメだけで使う。
+ * - 状態の言葉は種類ごとに違う（読了／見た など）ので、集計や絞り込みは PHASE（途中・済み・これから）で揃える。
+ * - k:"book" という名前は本だけだったころの名残り。データを読み替えずに済むよう、そのままにしている。
  *
  * 同期は共通の sync.js。SYNC_FINGERPRINT に r.id を指定しているので、端末間の和集合マージは id 単位。
- * 実際の本・メモはコードに置かない（このリポジトリは公開）。Notion からの移行分は JSON で取り込む。
+ * 実際の作品・メモはコードに置かない（このリポジトリは公開）。Notion からの移行分は JSON で取り込む。
  *
  * 守っていること（CLAUDE.md 第10章・第13章の落とし穴）
  *   - 「今日」は端末のローカル日付から作る（toISOString は UTC なので使わない）
@@ -15,12 +22,19 @@
  */
 
 const STORAGE_KEY = "dokusho-log-v1";
+const CATS = {
+  "本":   { icon: "📚", unit: "冊", st: ["読書中", "読了", "読みたい"], verb: "読んだ", memo: "💡 メモ（学び・引用）", memoShort: "メモ", date: "読了日", noteHint: "この本で一番伝えたいこと、読んで思ったこと" },
+  "アニメ": { icon: "📺", unit: "作品", st: ["視聴中", "見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "あらすじ、よかったところ、キャラクター" },
+  "映画": { icon: "🎬", unit: "本", st: ["見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "あらすじ、よかったところ" },
+};
+const CAT_NAMES = Object.keys(CATS);
 const KINDS = ["書籍", "電子書籍"];
-const STATUSES = ["読書中", "読了", "読みたい"];
+const PHASE = { "読書中": "doing", "視聴中": "doing", "読了": "done", "見た": "done", "読みたい": "want", "見たい": "want" };
+const PHASE_LABEL = { doing: "途中", done: "済み", want: "これから" };
 
 let RECORDS = [];
 const view = {
-  shelfSt: "", shelfYear: "", statYear: new Date().getFullYear(),
+  shelfCat: "", shelfPhase: "", shelfYear: "", statCat: "本", statYear: new Date().getFullYear(),
   editingId: null, openBookId: null, editingMemoId: null, randomMemoId: null, rating: 0,
 };
 
@@ -32,9 +46,14 @@ function today() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-const fmtDate = d => d ? d.replace(/^(\d{4})-(\d{2})-(\d{2})$/, (_, y, m, dd) => `${y}/${+m}/${+dd}`) : "";
-const starStr = r => r ? "★".repeat(r) + "☆".repeat(5 - r) : "";
+// "2025-03-10" → 2025/3/10、"2023-04"（月まで）→ 2023/4
+const fmtDate = d => !d ? "" : d.replace(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/, (_, y, m, dd) => `${y}/${+m}` + (dd ? `/${+dd}` : ""));
 const words = q => q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+/* 評価の表示。0.5 刻みに対応するため、★5つを文字の塗りの割合で描く */
+const starHtml = r => r
+  ? `<span class="stars-s" style="--p:${r / 5 * 100}%" aria-label="評価${r}">★★★★★</span><span class="rnum">${r}</span>`
+  : "";
 
 /* ================= データ ================= */
 
@@ -48,20 +67,28 @@ function persist() {
 }
 function save() { persist(); renderAll(); }
 
-const books = () => RECORDS.filter(r => r.k === "book");
+const works = () => RECORDS.filter(r => r.k === "book");
 const memos = () => RECORDS.filter(r => r.k === "memo");
-const bookById = id => RECORDS.find(r => r.k === "book" && r.id === id);
+const workById = id => RECORDS.find(r => r.k === "book" && r.id === id);
 const memosOf = id => memos().filter(m => m.b === id);
-const yearOf = b => (b.d || "").slice(0, 4);
-const isRead = b => b.st === "読了" && b.d;
+const catOf = w => (w && CATS[w.cat]) ? w.cat : "本";
+const phaseOf = w => PHASE[w.st] || "done";
+const yearOf = w => (w.d || "").slice(0, 4);
+const isDone = w => phaseOf(w) === "done" && !!w.d;
 
-/* 並び: 読書中 → 読了（新しい順） → 読みたい。同じ中ではタイトル順 */
-function sortBooks(list) {
-  const rank = { "読書中": 0, "読了": 1, "読みたい": 2 };
+/* 並び: 途中 → 済み（新しい順） → これから。同じ中ではタイトル順 */
+function sortWorks(list) {
+  const rank = { doing: 0, done: 1, want: 2 };
   return list.slice().sort((a, b) =>
-    (rank[a.st] ?? 3) - (rank[b.st] ?? 3) ||
+    rank[phaseOf(a)] - rank[phaseOf(b)] ||
     (b.d || "").localeCompare(a.d || "") ||
     a.t.localeCompare(b.t, "ja"));
+}
+
+/* 種類の絞り込みチップ（button だけなので作り直してよい） */
+function catChips(current, withAll) {
+  return (withAll ? [["", "すべて"]] : []).concat(CAT_NAMES.map(c => [c, CATS[c].icon + " " + c]))
+    .map(([v, l]) => `<button type="button" class="chip${v === current ? " active" : ""}" data-cat="${v}">${l}</button>`).join("");
 }
 
 /* ================= タブ ================= */
@@ -74,42 +101,51 @@ function showTab(name) {
   renderAll();
 }
 
-/* ================= 本棚 ================= */
+/* ================= 一覧 ================= */
 
 function renderShelf() {
-  // 年の選択肢（select は入力中の文字を持たないので作り直してよい）
-  const years = [...new Set(books().map(yearOf).filter(Boolean))].sort().reverse();
+  $("shelf-cat").innerHTML = catChips(view.shelfCat, true);
+
+  // 状態チップ: 種類を選んでいればその言葉（読了／見た）、すべてなら共通の言葉（途中・済み・これから）
+  const sts = view.shelfCat ? CATS[view.shelfCat].st : null;
+  const phases = sts ? sts.map(s => [PHASE[s], s]) : Object.entries(PHASE_LABEL);
+  if (view.shelfPhase && !phases.some(([p]) => p === view.shelfPhase)) view.shelfPhase = "";
+  $("shelf-st").innerHTML = [["", "すべて"], ...phases]
+    .map(([p, l]) => `<button type="button" class="chip${p === view.shelfPhase ? " active" : ""}" data-phase="${p}">${l}</button>`).join("");
+
+  const inCat = works().filter(w => !view.shelfCat || catOf(w) === view.shelfCat);
+  const years = [...new Set(inCat.map(yearOf).filter(Boolean))].sort().reverse();
   if (view.shelfYear && !years.includes(view.shelfYear)) view.shelfYear = "";
   $("shelf-year").innerHTML = `<option value="">すべての年</option>` +
     years.map(y => `<option value="${y}"${y === view.shelfYear ? " selected" : ""}>${y}年</option>`).join("");
-  document.querySelectorAll("#shelf-st .chip").forEach(c => c.classList.toggle("active", c.dataset.st === view.shelfSt));
 
   const ws = words($("shelf-q").value);
-  const list = sortBooks(books()).filter(b => {
-    if (view.shelfSt && b.st !== view.shelfSt) return false;
-    if (view.shelfYear && yearOf(b) !== view.shelfYear) return false;
+  const list = sortWorks(inCat).filter(w => {
+    if (view.shelfPhase && phaseOf(w) !== view.shelfPhase) return false;
+    if (view.shelfYear && yearOf(w) !== view.shelfYear) return false;
     if (!ws.length) return true;
-    const hay = [b.t, b.au, b.note, b.kind, ...memosOf(b.id).map(m => m.tx)].join("\n").toLowerCase();
-    return ws.every(w => hay.includes(w));
+    const hay = [w.t, w.au, w.note, w.kind, w.ep, w.yr, ...memosOf(w.id).map(m => m.tx)].join("\n").toLowerCase();
+    return ws.every(x => hay.includes(x));
   });
 
-  $("shelf-count").textContent = `${list.length}冊` + (list.length !== books().length ? `（全${books().length}冊中）` : "");
-  $("shelf-list").innerHTML = list.length ? list.map(b => {
-    const mc = memosOf(b.id).length;
-    return `<button type="button" class="book" data-id="${b.id}">
-      <span class="book-title">${esc(b.t)}</span>
-      ${b.au ? `<span class="book-author">${esc(b.au)}</span>` : ""}
+  $("shelf-count").textContent = `${list.length}件` + (list.length !== works().length ? `（全${works().length}件中）` : "");
+  $("shelf-list").innerHTML = list.length ? list.map(w => {
+    const mc = memosOf(w.id).length;
+    return `<button type="button" class="book" data-id="${w.id}">
+      <span class="book-title"><span class="cat-icon">${CATS[catOf(w)].icon}</span>${esc(w.t)}</span>
+      ${w.au ? `<span class="book-author">${esc(w.au)}</span>` : ""}
       <span class="book-meta">
-        <span class="badge st-${esc(b.st)}">${esc(b.st)}</span>
-        ${b.r ? `<span class="stars-s">${starStr(b.r)}</span>` : ""}
-        ${b.d ? `<span>${fmtDate(b.d)}</span>` : ""}
-        ${mc ? `<span>💡${mc}</span>` : ""}
+        <span class="badge ph-${phaseOf(w)}">${esc(w.st)}</span>
+        ${starHtml(w.r)}
+        ${w.d ? `<span>${fmtDate(w.d)}</span>` : ""}
+        ${w.ep ? `<span>${esc(w.ep)}</span>` : ""}
+        ${mc ? `<span>${catOf(w) === "本" ? "💡" : "💬"}${mc}</span>` : ""}
       </span>
     </button>`;
-  }).join("") : `<div class="empty-note">${books().length ? "条件に合う本がありません" : "まだ本がありません。「✏️ 記録」から追加するか、「💾 データ」から取り込んでください。"}</div>`;
+  }).join("") : `<div class="empty-note">${works().length ? "条件に合う作品がありません" : "まだ何もありません。「✏️ 記録」から追加するか、「💾 データ」から取り込んでください。"}</div>`;
 }
 
-/* ================= 本の詳細（ダイアログ） ================= */
+/* ================= 作品の詳細（ダイアログ） ================= */
 
 function openBook(id) {
   view.openBookId = id;
@@ -124,25 +160,28 @@ function closeBook() {
 }
 
 function renderBookDialog() {
-  const b = bookById(view.openBookId);
-  if (!b) { closeBook(); return; }
-  const ms = memosOf(b.id);
+  const w = workById(view.openBookId);
+  if (!w) { closeBook(); return; }
+  const c = CATS[catOf(w)];
+  const ms = memosOf(w.id);
   $("book-dialog").innerHTML = `
     <div class="dlg-head">
-      <h2>${esc(b.t)}</h2>
+      <h2><span class="cat-icon">${c.icon}</span>${esc(w.t)}</h2>
       <button type="button" class="dlg-x" data-act="close" title="閉じる">✕</button>
     </div>
     <div class="book-meta big">
-      <span class="badge st-${esc(b.st)}">${esc(b.st)}</span>
-      ${b.r ? `<span class="stars-s">${starStr(b.r)}</span>` : ""}
-      ${b.d ? `<span>読了 ${fmtDate(b.d)}</span>` : ""}
-      <span>${esc(b.kind || "")}</span>
-      ${b.au ? `<span>${esc(b.au)}</span>` : ""}
+      <span class="badge ph-${phaseOf(w)}">${esc(w.st)}</span>
+      ${starHtml(w.r)}
+      ${w.d ? `<span>${c.date} ${fmtDate(w.d)}</span>` : ""}
+      ${catOf(w) === "本" && w.kind ? `<span>${esc(w.kind)}</span>` : ""}
+      ${w.au ? `<span>${esc(w.au)}</span>` : ""}
+      ${w.yr ? `<span>${w.yr}年公開</span>` : ""}
+      ${w.ep ? `<span>${esc(w.ep)}</span>` : ""}
     </div>
-    ${b.note ? `<div class="book-note">${esc(b.note)}</div>` : ""}
-    <div class="btn-row"><button type="button" class="btn-sub" data-act="edit">✏️ 本の情報を直す</button></div>
+    ${w.note ? `<div class="book-note">${esc(w.note)}</div>` : ""}
+    <div class="btn-row"><button type="button" class="btn-sub" data-act="edit">✏️ 情報を直す</button></div>
 
-    <h3 class="detail-h">💡 メモ（${ms.length}件）</h3>
+    <h3 class="detail-h">${c.memo}（${ms.length}件）</h3>
     <div class="memo-list">${ms.map(m => view.editingMemoId === m.id ? `
       <div class="memo editing">
         <textarea id="memo-edit-text" rows="5">${esc(m.tx)}</textarea>
@@ -156,11 +195,11 @@ function renderBookDialog() {
       <div class="memo">
         <div class="memo-tx">${esc(m.tx)}</div>
         <div class="memo-foot"><span>${fmtDate(m.d)}</span><button type="button" class="btn-link" data-act="memo-edit" data-id="${m.id}">直す</button></div>
-      </div>`).join("") || `<p class="note">まだメモがありません。</p>`}
+      </div>`).join("") || `<p class="note">まだありません。</p>`}
     </div>
     <div class="memo-add">
-      <textarea id="memo-new" rows="3" placeholder="学び・心に残った一文（改行もそのまま残ります）"></textarea>
-      <div class="btn-row"><button type="button" class="btn-main" data-act="memo-add">メモを追加</button></div>
+      <textarea id="memo-new" rows="3" placeholder="${catOf(w) === "本" ? "学び・心に残った一文" : "名言・印象に残った場面"}（改行もそのまま残ります）"></textarea>
+      <div class="btn-row"><button type="button" class="btn-main" data-act="memo-add">追加</button></div>
     </div>`;
 }
 
@@ -169,13 +208,13 @@ function onDialogClick(e) {
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
   const act = btn.dataset.act;
-  const b = bookById(view.openBookId);
+  const w = workById(view.openBookId);
   if (act === "close") closeBook();
-  else if (act === "edit") { const id = b.id; closeBook(); startEdit(id); }
+  else if (act === "edit") { const id = w.id; closeBook(); startEdit(id); }
   else if (act === "memo-add") {
     const tx = $("memo-new").value.trim();
     if (!tx) return;
-    RECORDS.push({ k: "memo", id: uid(), b: b.id, tx, d: today() });
+    RECORDS.push({ k: "memo", id: uid(), b: w.id, tx, d: today() });
     save();
     renderBookDialog();
   } else if (act === "memo-edit") { view.editingMemoId = btn.dataset.id; renderBookDialog(); $("memo-edit-text").focus(); }
@@ -193,60 +232,107 @@ function onDialogClick(e) {
   }
 }
 
-/* ================= 記録（本の追加・修正） ================= */
+/* ================= 記録（作品の追加・修正） ================= */
 
+/* 星を押すとその数に。同じ星をもう一度押すと 0.5 減り、さらに押すと消える（4 → 3.5 → なし） */
 function renderStars() {
+  const r = view.rating;
   $("f-stars").innerHTML = [1, 2, 3, 4, 5].map(i =>
-    `<button type="button" class="star${i <= view.rating ? " on" : ""}" data-r="${i}" aria-label="${i}">★</button>`).join("") +
-    `<button type="button" class="btn-link" data-r="0">なし</button>`;
+    `<button type="button" class="star${i <= r ? " on" : i - 0.5 === r ? " half" : ""}" data-r="${i}" aria-label="${i}">★</button>`).join("") +
+    `<span class="rnum big">${r || ""}</span><button type="button" class="btn-link" data-r="0">なし</button>`;
+}
+function onStarClick(i) {
+  if (i === 0) view.rating = 0;
+  else if (view.rating === i) view.rating = i - 0.5;
+  else if (view.rating === i - 0.5) view.rating = 0;
+  else view.rating = i;
+  renderStars();
 }
 
-function fillForm(b) {
-  view.editingId = b ? b.id : null;
-  $("edit-title").textContent = b ? "本の情報を直す" : "本を追加";
-  $("f-title").value = b ? b.t : "";
-  $("f-author").value = b ? b.au || "" : "";
-  $("f-kind").value = b && KINDS.includes(b.kind) ? b.kind : KINDS[0];
-  $("f-status").value = b ? b.st : "読了";
-  $("f-date").value = b ? b.d || "" : today();
-  $("f-note").value = b ? b.note || "" : "";
-  view.rating = b ? b.r || 0 : 0;
+/* 種類に合わせて入力欄・状態の選択肢・言葉を切り替える（値の入った input 自体は作り直さない） */
+function applyCat(cat, keepPhase) {
+  const c = CATS[cat];
+  const prevPhase = keepPhase ? PHASE[$("f-status").value] : null;
+  $("f-status").innerHTML = c.st.map(s => `<option>${s}</option>`).join("");
+  const match = prevPhase && c.st.find(s => PHASE[s] === prevPhase);
+  if (match) $("f-status").value = match;
+  $("fw-author").hidden = cat !== "本";
+  $("fw-kind").hidden = cat !== "本";
+  $("fw-year").hidden = cat === "本";
+  $("fw-ep").hidden = cat !== "アニメ";
+  $("f-date-label").textContent = c.date;
+  $("f-note-label").textContent = cat === "本" ? "感想・結論" : "あらすじ・感想";
+  $("f-note").placeholder = c.noteHint;
+}
+
+function setMonthOnly(on) {
+  $("f-monthonly").checked = on;
+  $("f-date").hidden = on;
+  $("f-month").hidden = !on;
+}
+function formDate() { return $("f-monthonly").checked ? $("f-month").value : $("f-date").value; }
+
+function fillForm(w, cat) {
+  view.editingId = w ? w.id : null;
+  const c = w ? catOf(w) : (cat || view.shelfCat || "本");
+  $("f-cat").value = c;
+  applyCat(c, false);
+  $("edit-title").textContent = w ? "情報を直す" : "作品を追加";
+  $("f-title").value = w ? w.t : "";
+  $("f-author").value = w ? w.au || "" : "";
+  $("f-kind").value = w && KINDS.includes(w.kind) ? w.kind : KINDS[0];
+  $("f-status").value = w ? w.st : CATS[c].st.find(s => PHASE[s] === "done");
+  const d = w ? w.d || "" : today();
+  setMonthOnly(d.length === 7);
+  $("f-date").value = d.length === 10 ? d : "";
+  $("f-month").value = d.length === 7 ? d : d.slice(0, 7);
+  $("f-year").value = w && w.yr ? w.yr : "";
+  $("f-ep").value = w ? w.ep || "" : "";
+  $("f-note").value = w ? w.note || "" : "";
+  view.rating = w ? w.r || 0 : 0;
   renderStars();
-  $("f-cancel").hidden = !b;
-  $("f-delete").hidden = !b;
-  $("f-msg").hidden = true;
+  $("f-cancel").hidden = !w;
+  $("f-delete").hidden = !w;
 }
 
 function startEdit(id) {
-  fillForm(bookById(id));
+  fillForm(workById(id));
   showTab("edit");
 }
 
 function saveForm() {
   const t = $("f-title").value.trim();
   if (!t) { alert("タイトルを入れてください"); $("f-title").focus(); return; }
-  const dup = books().find(b => b.t === t && b.id !== view.editingId);
-  if (dup && !confirm(`「${t}」はすでに本棚にあります。別の本として保存しますか？`)) return;
-  const data = {
-    t, au: $("f-author").value.trim(), kind: $("f-kind").value, st: $("f-status").value,
-    r: view.rating, d: $("f-date").value, note: $("f-note").value.trim(),
-  };
+  const cat = $("f-cat").value;
+  const dup = works().find(w => w.t === t && catOf(w) === cat && w.id !== view.editingId);
+  if (dup && !confirm(`「${t}」はすでにあります。別の作品として保存しますか？`)) return;
+  const data = { cat, t, st: $("f-status").value, r: view.rating, d: formDate(), note: $("f-note").value.trim() };
+  if (cat === "本") { data.au = $("f-author").value.trim(); data.kind = $("f-kind").value; }
+  else {
+    const yr = parseInt($("f-year").value, 10);
+    if (yr) data.yr = yr;
+    if (cat === "アニメ" && $("f-ep").value.trim()) data.ep = $("f-ep").value.trim();
+  }
   let id = view.editingId;
-  if (id) Object.assign(bookById(id), data);
-  else { id = uid(); RECORDS.push({ k: "book", id, ...data }); }
+  if (id) {
+    // 種類を変えたときに前の種類の項目が残らないよう、決まった項目を入れ直す（id・k はそのまま）
+    const w = workById(id);
+    ["cat", "au", "kind", "yr", "ep"].forEach(k => delete w[k]);
+    Object.assign(w, data);
+  } else { id = uid(); RECORDS.push({ k: "book", id, ...data }); }
   save();
-  fillForm(null);
-  // 保存したら本棚に戻り、その本を開く（続けてメモを足せるように）
+  fillForm(null, cat);
+  // 保存したら一覧に戻り、その作品を開く（続けてメモを足せるように）
   showTab("shelf");
   openBook(id);
 }
 
-function deleteBook() {
-  const b = bookById(view.editingId);
-  if (!b) return;
-  const mc = memosOf(b.id).length;
-  if (!confirm(`「${b.t}」を削除しますか？` + (mc ? `\nメモ${mc}件も一緒に消えます。` : ""))) return;
-  RECORDS = RECORDS.filter(r => r.id !== b.id && r.b !== b.id);
+function deleteWork() {
+  const w = workById(view.editingId);
+  if (!w) return;
+  const mc = memosOf(w.id).length;
+  if (!confirm(`「${w.t}」を削除しますか？` + (mc ? `\nメモ${mc}件も一緒に消えます。` : ""))) return;
+  RECORDS = RECORDS.filter(r => r.id !== w.id && r.b !== w.id);
   save();
   fillForm(null);
   showTab("shelf");
@@ -263,11 +349,11 @@ function pickRandomMemo() {
 }
 
 function memoCard(m) {
-  const b = bookById(m.b);
+  const w = workById(m.b);
   return `<div class="memo">
     <div class="memo-tx">${esc(m.tx)}</div>
     <div class="memo-foot">
-      <button type="button" class="btn-link book-link" data-open="${m.b}">📖 ${esc(b ? b.t : "（削除された本）")}</button>
+      <button type="button" class="btn-link book-link" data-open="${m.b}">${w ? CATS[catOf(w)].icon + " " + esc(w.t) : "（削除された作品）"}</button>
       <span>${fmtDate(m.d)}</span>
     </div>
   </div>`;
@@ -281,19 +367,21 @@ function renderMemos() {
   const ws = words($("memo-q").value);
   const list = memos().filter(m => {
     if (!ws.length) return true;
-    const hay = (m.tx + "\n" + (bookById(m.b)?.t || "")).toLowerCase();
-    return ws.every(w => hay.includes(w));
-  }).sort((a, b) => (b.d || "").localeCompare(a.d || "") || (bookById(a.b)?.t || "").localeCompare(bookById(b.b)?.t || "", "ja"));
+    const hay = (m.tx + "\n" + (workById(m.b)?.t || "")).toLowerCase();
+    return ws.every(x => hay.includes(x));
+  }).sort((a, b) => (b.d || "").localeCompare(a.d || "") || (workById(a.b)?.t || "").localeCompare(workById(b.b)?.t || "", "ja"));
   $("memo-count").textContent = `${list.length}件` + (list.length !== memos().length ? `（全${memos().length}件中）` : "");
   $("memo-list").innerHTML = list.map(memoCard).join("") || `<div class="empty-note">メモがありません</div>`;
 }
 
 /* ================= 振り返り ================= */
 
+// 画面幅に近い幅で描く（固定幅だとスマホで縮小されて文字が読めなくなる）
+const chartW = () => Math.max(300, Math.min(800, window.innerWidth - 72));
+
 function barChart(labels, values, { height = 180, highlight = -1 } = {}) {
   const max = Math.max(1, ...values);
-  // 画面幅に近い幅で描く（固定幅だとスマホで縮小されて文字が読めなくなる）
-  const W = Math.max(300, Math.min(800, window.innerWidth - 72)), top = 22, bottom = 26, H = height;
+  const W = chartW(), top = 22, bottom = 26, H = height;
   const bw = W / labels.length;
   const ch = H - top - bottom;
   const bars = values.map((v, i) => {
@@ -308,52 +396,66 @@ function barChart(labels, values, { height = 180, highlight = -1 } = {}) {
 }
 
 function renderStats() {
-  const read = books().filter(isRead);
+  const cat = view.statCat, c = CATS[cat];
+  $("stat-cat").innerHTML = catChips(cat, false);
+  const all = works().filter(w => catOf(w) === cat);
+  const done = all.filter(isDone);
+  const doneAll = all.filter(w => phaseOf(w) === "done");
   const thisYear = String(new Date().getFullYear());
-  const rated = books().filter(b => b.r);
-  const avg = rated.length ? (rated.reduce((s, b) => s + b.r, 0) / rated.length).toFixed(1) : "―";
+  const rated = all.filter(w => w.r);
+  const avg = rated.length ? (rated.reduce((s, w) => s + w.r, 0) / rated.length).toFixed(1) : "―";
   const box = (label, value, unit, hint) =>
     `<div class="summary-box"><div class="label">${label}</div><div class="value">${value}<span class="unit">${unit}</span></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
+  const doing = all.filter(w => phaseOf(w) === "doing").length, want = all.filter(w => phaseOf(w) === "want").length;
   $("stat-summary").innerHTML = [
-    box(`${thisYear}年に読んだ本`, read.filter(b => yearOf(b) === thisYear).length, "冊", ""),
-    box("これまでに読んだ本", read.length, "冊", books().filter(b => b.st === "読書中").length ? `読書中 ${books().filter(b => b.st === "読書中").length}冊` : ""),
-    box("メモ", memos().length, "件", `平均評価 ${avg}`),
+    box(`${thisYear}年に${c.verb}${cat}`, done.filter(w => yearOf(w) === thisYear).length, c.unit, ""),
+    box(`これまでに${c.verb}${cat}`, doneAll.length, c.unit,
+      [doing ? `${c.st[0]} ${doing}` : "", want ? `${c.st.at(-1)} ${want}` : ""].filter(Boolean).join("・")),
+    box(c.memoShort, all.reduce((s, w) => s + memosOf(w.id).length, 0), "件", `平均評価 ${avg}`),
   ].join("");
+  const undated = doneAll.length - done.length;
+  $("stat-years-note").textContent = `日付の入っている「${c.st.find(s => PHASE[s] === "done")}」を数えています。` +
+    (undated ? `日付の無い${undated}${c.unit}は入っていません。` : "");
 
-  // 年ごと
-  const ys = read.map(b => +yearOf(b));
+  // 年ごと（棒が細いときはラベルを短くする）
+  const ys = done.map(w => +yearOf(w));
   if (ys.length) {
     const from = Math.min(...ys), to = Math.max(new Date().getFullYear(), ...ys);
+    const bw = chartW() / (to - from + 1);
+    const lbl = y => bw >= 52 ? y + "年" : bw >= 36 ? String(y) : "'" + String(y).slice(2);
     const labels = [], values = [];
-    for (let y = from; y <= to; y++) { labels.push(y + "年"); values.push(ys.filter(v => v === y).length); }
-    $("stat-years").innerHTML = barChart(labels, values, { highlight: labels.indexOf(view.statYear + "年") });
-  } else $("stat-years").innerHTML = `<div class="empty-note">読了日の入った本がまだありません</div>`;
+    for (let y = from; y <= to; y++) { labels.push(lbl(y)); values.push(ys.filter(v => v === y).length); }
+    $("stat-years").innerHTML = barChart(labels, values, { highlight: view.statYear - from });
+  } else $("stat-years").innerHTML = `<div class="empty-note">日付の入った記録がまだありません</div>`;
 
   // 月ごと（選んだ年）
   const y = String(view.statYear);
-  $("stat-year-label").textContent = `${y}年の月ごとの冊数`;
-  const inYear = read.filter(b => yearOf(b) === y);
-  const mv = Array.from({ length: 12 }, (_, i) => inYear.filter(b => +b.d.slice(5, 7) === i + 1).length);
+  $("stat-year-label").textContent = `${y}年の月ごと`;
+  const inYear = done.filter(w => yearOf(w) === y);
+  const mv = Array.from({ length: 12 }, (_, i) => inYear.filter(w => +w.d.slice(5, 7) === i + 1).length);
   const narrow = window.innerWidth < 480; // スマホでは「10月11月12月」が詰まるので数字だけにする
   $("stat-months").innerHTML = barChart(Array.from({ length: 12 }, (_, i) => (i + 1) + (narrow ? "" : "月")), mv, { height: 160 });
   $("stat-year-books").innerHTML = inYear.length
-    ? `<p class="note">${y}年に読んだ本（${inYear.length}冊）</p>` + sortBooks(inYear).reverse().map(b =>
-      `<button type="button" class="yb" data-open="${b.id}"><span>${fmtDate(b.d).slice(5)}</span>${esc(b.t)}${b.r ? ` <span class="stars-s">${starStr(b.r)}</span>` : ""}</button>`).join("")
-    : `<p class="note">${y}年に読了した本はありません。</p>`;
+    ? `<p class="note">${y}年に${c.verb}${cat}（${inYear.length}${c.unit}）</p>` + sortWorks(inYear).reverse().map(w =>
+      `<button type="button" class="yb" data-open="${w.id}"><span>${fmtDate(w.d).slice(5)}</span>${esc(w.t)} ${starHtml(w.r)}</button>`).join("")
+    : `<p class="note">${y}年に${c.verb}${cat}はありません。</p>`;
 
-  // 評価の分布
-  const cnt = [5, 4, 3, 2, 1].map(r => books().filter(b => b.r === r).length);
+  // 評価の分布（0.5 刻み）
+  const steps = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5];
+  const cnt = steps.map(r => all.filter(w => w.r === r).length);
+  const lowest = Math.max(steps.indexOf(1), ...cnt.map((n, i) => n ? i : -1)); // 1 未満は記録があるときだけ出す
   const mx = Math.max(1, ...cnt);
-  $("stat-rating").innerHTML = [5, 4, 3, 2, 1].map((r, i) =>
-    `<div class="bar-line"><span class="bl-name stars-s">${starStr(r)}</span><span class="bl-bar"><i style="width:${cnt[i] / mx * 100}%"></i></span><span class="bl-val">${cnt[i]}冊</span></div>`).join("");
+  $("stat-rating").innerHTML = steps.slice(0, lowest + 1).map((r, i) =>
+    `<div class="bar-line"><span class="bl-name">${starHtml(r)}</span><span class="bl-bar"><i style="width:${cnt[i] / mx * 100}%"></i></span><span class="bl-val">${cnt[i]}${c.unit}</span></div>`).join("");
 }
 
 /* ================= データ ================= */
 
 function renderData() {
   const bytes = new Blob([JSON.stringify({ records: RECORDS })]).size;
+  const per = CAT_NAMES.map(c => `${c} ${works().filter(w => catOf(w) === c).length}${CATS[c].unit}`).join("・");
   $("data-count").textContent =
-    `この端末: 本 ${books().length}冊・メモ ${memos().length}件（データ量 ${(bytes / 1024).toFixed(1)}KB。同期の上限1MBの ${(bytes / 1048576 * 100).toFixed(1)}%）`;
+    `この端末: ${per}・メモ ${memos().length}件（データ量 ${(bytes / 1024).toFixed(1)}KB。同期の上限1MBの ${(bytes / 1048576 * 100).toFixed(1)}%）`;
 }
 
 function importJson(file) {
@@ -363,16 +465,16 @@ function importJson(file) {
     try {
       let data = JSON.parse(reader.result);
       if (!Array.isArray(data)) data = data.records;
-      if (!Array.isArray(data)) throw new Error("本とメモの配列が見つかりません");
+      if (!Array.isArray(data)) throw new Error("作品とメモの配列が見つかりません");
       const valid = data.filter(r => r && r.id && ((r.k === "book" && r.t) || (r.k === "memo" && r.b && r.tx)));
       const have = new Set(RECORDS.map(r => r.id));
       const add = valid.filter(r => !have.has(r.id));
-      const nb = add.filter(r => r.k === "book").length, nm = add.length - nb;
+      const nw = add.filter(r => r.k === "book").length, nm = add.length - nw;
       if (!add.length) { msg.textContent = "新しく追加するものはありませんでした（すべて取り込み済み）。"; msg.hidden = false; return; }
-      if (!confirm(`本 ${nb}冊・メモ ${nm}件を追加します。よろしいですか？`)) return;
+      if (!confirm(`作品 ${nw}件・メモ ${nm}件を追加します。よろしいですか？`)) return;
       RECORDS.push(...add);
       save();
-      msg.textContent = `本 ${nb}冊・メモ ${nm}件を追加しました。` +
+      msg.textContent = `作品 ${nw}件・メモ ${nm}件を追加しました。` +
         (valid.length - add.length ? `（取り込み済みの ${valid.length - add.length}件は飛ばしました）` : "") +
         (data.length - valid.length ? `（形式が違う ${data.length - valid.length}件は読み込みませんでした）` : "");
       msg.hidden = false;
@@ -412,43 +514,58 @@ function renderAll() {
 
 function init() {
   RECORDS = load();
+  $("f-cat").innerHTML = CAT_NAMES.map(c => `<option value="${c}">${CATS[c].icon} ${c}</option>`).join("");
   $("f-kind").innerHTML = KINDS.map(k => `<option>${k}</option>`).join("");
-  $("f-status").innerHTML = STATUSES.map(s => `<option>${s}</option>`).join("");
   fillForm(null);
 
   document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
-  // 本棚（検索欄は作り直さず、一覧だけ描き直す）
+  // 一覧（検索欄は作り直さず、一覧だけ描き直す）
   $("shelf-q").addEventListener("input", renderShelf);
   $("shelf-year").addEventListener("change", e => { view.shelfYear = e.target.value; renderShelf(); });
+  $("shelf-cat").addEventListener("click", e => {
+    const c = e.target.closest(".chip"); if (!c) return;
+    view.shelfCat = c.dataset.cat; renderShelf();
+  });
   $("shelf-st").addEventListener("click", e => {
     const c = e.target.closest(".chip"); if (!c) return;
-    view.shelfSt = c.dataset.st; renderShelf();
+    view.shelfPhase = c.dataset.phase; renderShelf();
   });
   document.addEventListener("click", e => {
     const bk = e.target.closest(".book[data-id]"); if (bk) { openBook(bk.dataset.id); return; }
-    const op = e.target.closest("[data-open]"); if (op && bookById(op.dataset.open)) openBook(op.dataset.open);
+    const op = e.target.closest("[data-open]"); if (op && workById(op.dataset.open)) openBook(op.dataset.open);
   });
   $("book-overlay").addEventListener("click", onDialogClick);
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("book-overlay").hidden) closeBook(); });
 
   // 記録
-  $("f-stars").addEventListener("click", e => {
-    const s = e.target.closest("[data-r]"); if (!s) return;
-    const r = +s.dataset.r;
-    view.rating = r === view.rating ? 0 : r; // 同じ星をもう一度押すと消える
-    renderStars();
+  $("f-cat").addEventListener("change", e => applyCat(e.target.value, true));
+  $("f-stars").addEventListener("click", e => { const s = e.target.closest("[data-r]"); if (s) onStarClick(+s.dataset.r); });
+  $("f-monthonly").addEventListener("change", e => {
+    // 切り替えても入れた日付が消えないよう、もう一方の欄に写す
+    if (e.target.checked && $("f-date").value) $("f-month").value = $("f-date").value.slice(0, 7);
+    if (!e.target.checked && $("f-month").value && !$("f-date").value) $("f-date").value = $("f-month").value + "-01";
+    setMonthOnly(e.target.checked);
   });
-  $("f-status").addEventListener("change", e => { if (e.target.value === "読了" && !$("f-date").value) $("f-date").value = today(); });
+  $("f-status").addEventListener("change", e => {
+    if (PHASE[e.target.value] === "done" && !formDate()) {
+      $("f-date").value = today();
+      $("f-month").value = today().slice(0, 7);
+    }
+  });
   $("f-save").addEventListener("click", saveForm);
   $("f-cancel").addEventListener("click", () => { fillForm(null); showTab("shelf"); });
-  $("f-delete").addEventListener("click", deleteBook);
+  $("f-delete").addEventListener("click", deleteWork);
 
   // メモ
   $("memo-q").addEventListener("input", renderMemos);
   $("memo-shuffle").addEventListener("click", () => { pickRandomMemo(); renderMemos(); });
 
   // 振り返り
+  $("stat-cat").addEventListener("click", e => {
+    const c = e.target.closest(".chip"); if (!c) return;
+    view.statCat = c.dataset.cat; renderStats();
+  });
   $("stat-prev").addEventListener("click", () => { view.statYear--; renderStats(); });
   $("stat-next").addEventListener("click", () => { view.statYear++; renderStats(); });
 
@@ -457,16 +574,16 @@ function init() {
   $("export-json").addEventListener("click", exportJson);
   $("sync-gen").addEventListener("click", genCode);
   $("clear-all").addEventListener("click", () => {
-    if (!confirm("この端末の本とメモをすべて削除します。元に戻せません。よろしいですか？")) return;
+    if (!confirm("この端末の作品とメモをすべて削除します。元に戻せません。よろしいですか？")) return;
     if (!confirm("本当に削除しますか？（先に「JSONを書き出す」でバックアップを取るのがおすすめです）")) return;
     RECORDS = [];
     save();
   });
 
-  // 他の端末からの更新（開いているメモの編集中は、打ちかけの文字を消さないようダイアログを描き直さない）
   let resizeTimer;
   window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderStats, 200); });
 
+  // 他の端末からの更新（開いているメモの編集中は、打ちかけの文字を消さないようダイアログを描き直さない）
   window.addEventListener("dokusho:remote", () => {
     RECORDS = load();
     renderAll();
