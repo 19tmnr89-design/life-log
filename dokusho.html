@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#11141a">
 <title>読書・鑑賞記録</title>
-<link rel="stylesheet" href="dokusho.css?v=20261204d">
+<link rel="stylesheet" href="dokusho.css?v=20261204e">
 </head>
 <body>
 
@@ -94,8 +94,10 @@
         <textarea id="f-sum" rows="4" placeholder="どんな作品か、あらすじ"></textarea>
       </div>
       <div class="field" id="fw-note">
-        <label for="f-note">感想・結論</label>
-        <textarea id="f-note" rows="5" placeholder="この本で一番伝えたいこと、読んで思ったこと"></textarea>
+        <label for="f-note">感想・結論
+          <button type="button" id="f-tpl" class="btn-link tpl-btn">ひな形を入れる</button></label>
+        <textarea id="f-note" rows="10"></textarea>
+        <p class="field-hint">読み終わった直後に、<b>本を見ずに</b>書くと記憶に残ります。書かなかった見出しは保存しません。</p>
       </div>
       <div class="btn-row">
         <button type="button" id="f-save" class="btn-main">保存</button>
@@ -200,7 +202,7 @@
   <div class="dialog" id="book-dialog"></div>
 </div>
 
-<script src="dokusho.app.js?v=20261204d"></script>
+<script src="dokusho.app.js?v=20261204e"></script>
 <script>
   window.SYNC_APP = "dokusho";
   window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);

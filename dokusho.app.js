@@ -108,6 +108,34 @@ function migrateMediaNotes() {
   return changed;
 }
 
+/* ================= 本の感想のひな形 =================
+   読んだことは覚えていても中身を思い出せない、を減らすための書き方（2026-12、本人と相談して決めた）。
+   読み終わった直後に、本を見ずに書く。マーカーは3〜5個だけ選んでメモに写す。
+   新しく本を足すときは最初から入れておき、書かなかった見出しは保存時に cleanNote() で消す。 */
+const NOTE_TEMPLATE = [
+  "【一言でいうと】", "",
+  "【刺さったこと（3つまで・自分の言葉で）】", "・", "・", "・",
+  "【自分は何をするか（1つだけ）】", "・",
+].join("\n");
+const TEMPLATE_MARK = "【一言でいうと】";
+
+/* 見出し（【…】で始まる行）ごとに区切り、中身の無い見出しと「・」だけの行を消す */
+function cleanNote(text) {
+  const sections = [{ head: null, body: [] }];
+  for (const line of text.split("\n")) {
+    if (/^【.*】/.test(line.trim())) sections.push({ head: line.trim(), body: [] });
+    else sections.at(-1).body.push(line);
+  }
+  return sections.map(({ head, body }) => {
+    const b = body.filter(l => l.trim() !== "・").join("\n").trim();
+    if (!b) return "";
+    return head ? head + "\n" + b : b;
+  }).filter(Boolean).join("\n\n");
+}
+
+/* 表示用: 見出し行を太字に */
+const noteHtml = text => esc(text).replace(/^(【[^\n]*】[^\n]*)$/gm, '<b class="note-h">$1</b>');
+
 /* ================= タブ ================= */
 
 function showTab(name) {
@@ -197,7 +225,7 @@ function renderBookDialog() {
       ${w.ep ? `<span>${esc(w.ep)}</span>` : ""}
     </div>
     ${w.sum ? `<div class="box-label">概要</div><div class="book-note sum">${esc(w.sum)}</div>` : ""}
-    ${w.note ? `<div class="box-label">感想・結論</div><div class="book-note">${esc(w.note)}</div>` : ""}
+    ${w.note ? `<div class="box-label">感想・結論</div><div class="book-note">${noteHtml(w.note)}</div>` : ""}
     <div class="btn-row"><button type="button" class="btn-sub" data-act="edit">✏️ 情報を直す</button></div>
 
     <h3 class="detail-h">${c.memo}（${ms.length}件）</h3>
@@ -217,7 +245,7 @@ function renderBookDialog() {
       </div>`).join("") || `<p class="note">まだありません。</p>`}
     </div>
     <div class="memo-add">
-      <textarea id="memo-new" rows="3" placeholder="${catOf(w) === "本" ? "学び・心に残った一文" : "感想・名言・印象に残った場面"}（改行もそのまま残ります）"></textarea>
+      <textarea id="memo-new" rows="3" placeholder="${catOf(w) === "本" ? "学び・心に残った一文（Kindle のマーカーから3〜5個選んで写すとよい）" : "感想・名言・印象に残った場面"}（改行もそのまま残ります）"></textarea>
       <div class="btn-row"><button type="button" class="btn-main" data-act="memo-add">追加</button></div>
     </div>`;
 }
@@ -308,7 +336,8 @@ function fillForm(w, cat) {
   $("f-month").value = d.length === 7 ? d : d.slice(0, 7);
   $("f-year").value = w && w.yr ? w.yr : "";
   $("f-ep").value = w ? w.ep || "" : "";
-  $("f-note").value = w ? w.note || "" : "";
+  // 本は、感想がまだ無ければひな形を入れておく（書かなかった見出しは保存時に消える）
+  $("f-note").value = w && w.note ? w.note : NOTE_TEMPLATE;
   $("f-sum").value = w ? w.sum || "" : "";
   view.rating = w ? w.r || 0 : 0;
   renderStars();
@@ -328,7 +357,7 @@ function saveForm() {
   const dup = works().find(w => w.t === t && catOf(w) === cat && w.id !== view.editingId);
   if (dup && !confirm(`「${t}」はすでにあります。別の作品として保存しますか？`)) return;
   const data = { cat, t, st: $("f-status").value, r: view.rating, d: formDate() };
-  const noteText = $("f-note").value.trim();
+  const noteText = cleanNote($("f-note").value);
   if (cat === "本") { data.note = noteText; data.au = $("f-author").value.trim(); data.kind = $("f-kind").value; }
   else {
     const yr = parseInt($("f-year").value, 10);
@@ -577,6 +606,13 @@ function init() {
       $("f-date").value = today();
       $("f-month").value = today().slice(0, 7);
     }
+  });
+  $("f-tpl").addEventListener("click", () => {
+    // すでに書いてある本に、今の文の下へひな形を足す（textarea 自体は作り直さない）
+    const v = $("f-note").value.trimEnd();
+    if (v.includes(TEMPLATE_MARK)) return;
+    $("f-note").value = (v ? v + "\n\n" : "") + NOTE_TEMPLATE;
+    $("f-note").focus();
   });
   $("f-save").addEventListener("click", saveForm);
   $("f-cancel").addEventListener("click", () => { fillForm(null); showTab("shelf"); });
