@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#11141a">
 <title>読書・鑑賞記録</title>
-<link rel="stylesheet" href="dokusho.css?v=20261204c">
+<link rel="stylesheet" href="dokusho.css?v=20261204d">
 </head>
 <body>
 
@@ -44,7 +44,7 @@
   <section id="tab-edit" class="tab-panel">
     <div class="card">
       <h2 id="edit-title">作品を追加</h2>
-      <p class="note">タイトルだけでも保存できます。メモ・名言は保存後、一覧で作品を開いて追加します。</p>
+      <p class="note">タイトルだけでも保存できます。本のメモ、アニメ・映画の感想・名言は、保存後に一覧で作品を開いて追加します。</p>
       <div class="field-row">
         <div class="field">
           <label for="f-cat">種類</label>
@@ -93,9 +93,9 @@
         <label for="f-sum">概要（あらすじ）</label>
         <textarea id="f-sum" rows="4" placeholder="どんな作品か、あらすじ"></textarea>
       </div>
-      <div class="field">
-        <label for="f-note" id="f-note-label">感想・結論</label>
-        <textarea id="f-note" rows="5"></textarea>
+      <div class="field" id="fw-note">
+        <label for="f-note">感想・結論</label>
+        <textarea id="f-note" rows="5" placeholder="この本で一番伝えたいこと、読んで思ったこと"></textarea>
       </div>
       <div class="btn-row">
         <button type="button" id="f-save" class="btn-main">保存</button>
@@ -200,7 +200,7 @@
   <div class="dialog" id="book-dialog"></div>
 </div>
 
-<script src="dokusho.app.js?v=20261204c"></script>
+<script src="dokusho.app.js?v=20261204d"></script>
 <script>
   window.SYNC_APP = "dokusho";
   window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);

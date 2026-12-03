@@ -10,6 +10,8 @@
  * - 最初は本だけのアプリとして作ったので、cat の無い作品は「本」として扱う（catOf）。保存し直しはしない。
  * - au / kind は本だけ、yr / sum はアニメ・映画、ep はアニメだけで使う。
  *   （アニメの Notion の記録は「あらすじ・感想」が1つの欄で、詳細画面で概要と感想が混ざって見にくかったため sum を分けた）
+ * - アニメ・映画の感想は note ではなくメモ（「感想・名言・名場面」）の1件として持つ。詳細画面の上は概要だけにしたい、と本人。
+ *   note を持ったアニメ・映画（以前の形）は、読み込み時に migrateMediaNotes() がメモへ移す。
  * - 状態の言葉は種類ごとに違う（読了／見た など）ので、集計や絞り込みは PHASE（途中・済み・これから）で揃える。
  * - k:"book" という名前は本だけだったころの名残り。データを読み替えずに済むよう、そのままにしている。
  *
@@ -24,9 +26,9 @@
 
 const STORAGE_KEY = "dokusho-log-v1";
 const CATS = {
-  "本":   { icon: "📚", unit: "冊", st: ["読書中", "読了", "読みたい"], verb: "読んだ", memo: "💡 メモ（学び・引用）", memoShort: "メモ", date: "読了日", noteHint: "この本で一番伝えたいこと、読んで思ったこと" },
-  "アニメ": { icon: "📺", unit: "作品", st: ["視聴中", "見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "よかったところ、心に残ったこと、キャラクター" },
-  "映画": { icon: "🎬", unit: "本", st: ["見た", "見たい"], verb: "見た", memo: "💬 名言・名場面", memoShort: "名言・名場面", date: "見た日", noteHint: "よかったところ、心に残ったこと" },
+  "本":   { icon: "📚", unit: "冊", st: ["読書中", "読了", "読みたい"], verb: "読んだ", memo: "💡 メモ（学び・引用）", memoShort: "メモ", date: "読了日" },
+  "アニメ": { icon: "📺", unit: "作品", st: ["視聴中", "見た", "見たい"], verb: "見た", memo: "💬 感想・名言・名場面", memoShort: "感想・名言", date: "見た日" },
+  "映画": { icon: "🎬", unit: "本", st: ["見た", "見たい"], verb: "見た", memo: "💬 感想・名言・名場面", memoShort: "感想・名言", date: "見た日" },
 };
 const CAT_NAMES = Object.keys(CATS);
 const KINDS = ["書籍", "電子書籍"];
@@ -90,6 +92,20 @@ function sortWorks(list) {
 function catChips(current, withAll) {
   return (withAll ? [["", "すべて"]] : []).concat(CAT_NAMES.map(c => [c, CATS[c].icon + " " + c]))
     .map(([v, l]) => `<button type="button" class="chip${v === current ? " active" : ""}" data-cat="${v}">${l}</button>`).join("");
+}
+
+/* アニメ・映画の note（以前の形）をメモへ移す。移したら true。
+   メモの id は "nt" + 作品id に固定しているので、2台で別々に移しても同期の和集合マージで1件にまとまる。 */
+function migrateMediaNotes() {
+  let changed = false;
+  for (const w of works()) {
+    if (catOf(w) === "本" || !w.note) continue;
+    const id = "nt" + w.id;
+    if (!RECORDS.some(r => r.id === id)) RECORDS.push({ k: "memo", id, b: w.id, tx: w.note, d: w.d || "" });
+    delete w.note;
+    changed = true;
+  }
+  return changed;
 }
 
 /* ================= タブ ================= */
@@ -164,7 +180,8 @@ function renderBookDialog() {
   const w = workById(view.openBookId);
   if (!w) { closeBook(); return; }
   const c = CATS[catOf(w)];
-  const ms = memosOf(w.id);
+  // 移した感想（id が "nt" で始まる）を先頭に
+  const ms = memosOf(w.id).sort((a, b) => (b.id.startsWith("nt") ? 1 : 0) - (a.id.startsWith("nt") ? 1 : 0));
   $("book-dialog").innerHTML = `
     <div class="dlg-head">
       <h2><span class="cat-icon">${c.icon}</span>${esc(w.t)}</h2>
@@ -180,7 +197,7 @@ function renderBookDialog() {
       ${w.ep ? `<span>${esc(w.ep)}</span>` : ""}
     </div>
     ${w.sum ? `<div class="box-label">概要</div><div class="book-note sum">${esc(w.sum)}</div>` : ""}
-    ${w.note ? `<div class="box-label">${catOf(w) === "本" ? "感想・結論" : "感想"}</div><div class="book-note">${esc(w.note)}</div>` : ""}
+    ${w.note ? `<div class="box-label">感想・結論</div><div class="book-note">${esc(w.note)}</div>` : ""}
     <div class="btn-row"><button type="button" class="btn-sub" data-act="edit">✏️ 情報を直す</button></div>
 
     <h3 class="detail-h">${c.memo}（${ms.length}件）</h3>
@@ -200,7 +217,7 @@ function renderBookDialog() {
       </div>`).join("") || `<p class="note">まだありません。</p>`}
     </div>
     <div class="memo-add">
-      <textarea id="memo-new" rows="3" placeholder="${catOf(w) === "本" ? "学び・心に残った一文" : "名言・印象に残った場面"}（改行もそのまま残ります）"></textarea>
+      <textarea id="memo-new" rows="3" placeholder="${catOf(w) === "本" ? "学び・心に残った一文" : "感想・名言・印象に残った場面"}（改行もそのまま残ります）"></textarea>
       <div class="btn-row"><button type="button" class="btn-main" data-act="memo-add">追加</button></div>
     </div>`;
 }
@@ -264,8 +281,8 @@ function applyCat(cat, keepPhase) {
   $("fw-ep").hidden = cat !== "アニメ";
   $("fw-sum").hidden = cat === "本";
   $("f-date-label").textContent = c.date;
-  $("f-note-label").textContent = cat === "本" ? "感想・結論" : "感想";
-  $("f-note").placeholder = c.noteHint;
+  // アニメ・映画の感想は詳細画面の「感想・名言・名場面」に書く（ここには出さない）
+  $("fw-note").hidden = cat !== "本";
 }
 
 function setMonthOnly(on) {
@@ -310,8 +327,9 @@ function saveForm() {
   const cat = $("f-cat").value;
   const dup = works().find(w => w.t === t && catOf(w) === cat && w.id !== view.editingId);
   if (dup && !confirm(`「${t}」はすでにあります。別の作品として保存しますか？`)) return;
-  const data = { cat, t, st: $("f-status").value, r: view.rating, d: formDate(), note: $("f-note").value.trim() };
-  if (cat === "本") { data.au = $("f-author").value.trim(); data.kind = $("f-kind").value; }
+  const data = { cat, t, st: $("f-status").value, r: view.rating, d: formDate() };
+  const noteText = $("f-note").value.trim();
+  if (cat === "本") { data.note = noteText; data.au = $("f-author").value.trim(); data.kind = $("f-kind").value; }
   else {
     const yr = parseInt($("f-year").value, 10);
     if (yr) data.yr = yr;
@@ -322,9 +340,11 @@ function saveForm() {
   if (id) {
     // 種類を変えたときに前の種類の項目が残らないよう、決まった項目を入れ直す（id・k はそのまま）
     const w = workById(id);
-    ["cat", "au", "kind", "yr", "ep", "sum"].forEach(k => delete w[k]);
+    ["cat", "au", "kind", "yr", "ep", "sum", "note"].forEach(k => delete w[k]);
     Object.assign(w, data);
   } else { id = uid(); RECORDS.push({ k: "book", id, ...data }); }
+  // 本からアニメ・映画に変えたときは、感想・結論をメモに移して消さない
+  if (cat !== "本" && noteText) RECORDS.push({ k: "memo", id: uid(), b: id, tx: noteText, d: data.d || today() });
   save();
   fillForm(null, cat);
   // 保存したら一覧に戻り、その作品を開く（続けてメモを足せるように）
@@ -591,11 +611,15 @@ function init() {
   // 他の端末からの更新（開いているメモの編集中は、打ちかけの文字を消さないようダイアログを描き直さない）
   window.addEventListener("dokusho:remote", () => {
     RECORDS = load();
+    if (migrateMediaNotes()) persist(); // 他の端末から以前の形のデータが来たとき
     renderAll();
     if (view.openBookId && !view.editingMemoId && !$("memo-new")?.value) renderBookDialog();
   });
 
-  renderAll(); // ここでは persist() しない
+  /* 起動時は、以前の形のデータを実際に移したときだけ保存する（何も変えていないのに persist() しない）。
+     この時点では sync.js（module）はまだ同期を始めていないので、ここでの保存がリモートを上書きすることはない。 */
+  if (migrateMediaNotes()) persist();
+  renderAll();
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
