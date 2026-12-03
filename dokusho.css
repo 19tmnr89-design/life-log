@@ -1,0 +1,171 @@
+/* 読書記録 — furusato.css と同じ配色・部品をもとにしている */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #11141a;
+  --panel: #1a1e26;
+  --panel2: #222834;
+  --text: #e6e9ef;
+  --sub: #8e97a8;
+  --accent: #4d9fd6;
+  --accent2: #5bbfa5;
+  --warn: #d98b5f;
+  --danger: #c96a6a;
+  --star: #e8b54a;
+  --line: #2e3645;
+  --line2: #3a4354;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+[hidden] { display: none !important; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  background: var(--bg); color: var(--text);
+  min-height: 100vh; font-size: 14px; line-height: 1.6;
+}
+button, a, label { touch-action: manipulation; }
+
+/* ---- ヘッダーとタブ ---- */
+.app-header { background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
+.header-inner { max-width: 860px; margin: 0 auto; padding: 12px 16px 0; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.app-header h1 { font-size: 17px; font-weight: 700; }
+.app-header .tagline { font-size: 12px; color: var(--sub); }
+.home-link { color: var(--sub); text-decoration: none; font-size: 20px; line-height: 1; padding: 2px 6px; border-radius: 8px; background: var(--panel2); align-self: center; }
+
+.tab-bar { max-width: 860px; margin: 0 auto; padding: 6px 8px 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+.tab-bar::-webkit-scrollbar { display: none; }
+.tab-btn {
+  flex: 1 0 auto; padding: 9px 12px; font-size: 14px; font-weight: 600;
+  background: none; color: var(--sub); border: none; border-bottom: 2px solid transparent;
+  cursor: pointer; white-space: nowrap;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+@media (max-width: 480px) { .tab-btn { padding: 9px 6px; font-size: 13px; } }
+
+main { max-width: 860px; margin: 0 auto; padding: 16px; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ---- カード ---- */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+.card > h2, .year-row h2 { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+.note { font-size: 12px; color: var(--sub); margin-bottom: 10px; }
+.empty-note { color: var(--sub); font-size: 13px; padding: 24px; text-align: center; border: 1px dashed var(--line2); border-radius: 8px; }
+.danger-zone { border-color: #4a3033; }
+
+/* ---- 検索・絞り込み ---- */
+.search-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.search-row input { flex: 1; }
+.search-row select { width: auto; flex-shrink: 0; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.chip {
+  padding: 5px 12px; font-size: 13px; border-radius: 999px; cursor: pointer;
+  background: var(--panel2); color: var(--sub); border: 1px solid var(--line2);
+}
+.chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ---- 本棚 ---- */
+.book-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 640px) { .book-list { grid-template-columns: 1fr; } }
+.book {
+  display: flex; flex-direction: column; gap: 3px; text-align: left; width: 100%;
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 11px 13px; cursor: pointer; font-size: 14px;
+}
+.book:hover { border-color: var(--accent); }
+.book-title { font-weight: 700; }
+.book-author { font-size: 12px; color: var(--sub); }
+.book-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--sub); }
+.book-meta.big { font-size: 13px; margin-bottom: 10px; }
+.stars-s { color: var(--star); letter-spacing: 1px; }
+
+.badge { display: inline-block; font-size: 11px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--sub); white-space: nowrap; }
+.badge.st-読了 { color: var(--accent2); border-color: var(--accent2); }
+.badge.st-読書中 { color: var(--accent); border-color: var(--accent); }
+.badge.st-読みたい { color: var(--warn); border-color: var(--warn); }
+
+/* ---- メモ ---- */
+.memo-list { display: flex; flex-direction: column; gap: 10px; }
+.memo { background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--accent2); border-radius: 8px; padding: 11px 13px; }
+.memo-tx { white-space: pre-wrap; word-break: break-word; font-size: 14px; }
+.memo-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--sub); }
+.book-link { text-align: left; padding: 0; }
+.memo-add { margin-top: 14px; }
+.memo.editing { border-left-color: var(--accent); }
+
+/* ---- 本の詳細 ---- */
+.overlay { position: fixed; inset: 0; z-index: 50; background: rgba(8, 10, 14, .72); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
+.dialog { background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; width: 100%; max-width: 680px; padding: 18px 20px; }
+.dlg-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.dlg-head h2 { flex: 1; font-size: 18px; }
+.dlg-x { background: var(--panel2); color: var(--sub); border: 1px solid var(--line2); border-radius: 8px; width: 34px; height: 34px; font-size: 15px; cursor: pointer; flex-shrink: 0; }
+.book-note { white-space: pre-wrap; background: var(--panel2); border-radius: 8px; padding: 11px 13px; margin-bottom: 10px; font-size: 14px; }
+.detail-h { font-size: 14px; color: var(--sub); margin: 18px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+
+/* ---- フォーム ---- */
+.field { margin-bottom: 14px; }
+.field > label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 5px; font-weight: 600; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 480px) { .field-row { grid-template-columns: 1fr; gap: 0; } }
+
+input[type="text"], input[type="search"], input[type="date"], select, textarea {
+  width: 100%; padding: 9px 11px; font-size: 14px; font-family: inherit;
+  background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 7px; outline: none;
+}
+textarea { resize: vertical; line-height: 1.6; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: #5d6678; }
+/* iOS は 16px 未満の入力欄でフォーカス時に拡大するため */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+
+.stars { display: flex; align-items: center; gap: 2px; }
+.star { background: none; border: none; font-size: 28px; line-height: 1; color: var(--line2); cursor: pointer; padding: 2px; }
+.star.on { color: var(--star); }
+
+/* ---- ボタン ---- */
+button { font-family: inherit; }
+.btn-main { padding: 10px 20px; font-size: 14px; font-weight: 700; background: var(--accent); color: #fff; border: none; border-radius: 7px; cursor: pointer; display: inline-block; }
+.btn-main:hover { filter: brightness(1.1); }
+.btn-sub { padding: 8px 16px; font-size: 13px; background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: 7px; cursor: pointer; }
+.btn-sub:hover { border-color: var(--accent); }
+.btn-danger { padding: 9px 18px; font-size: 13px; background: none; color: var(--danger); border: 1px solid var(--danger); border-radius: 7px; cursor: pointer; }
+.btn-link { background: none; border: none; color: var(--accent); font-size: 13px; cursor: pointer; padding: 2px 4px; }
+.btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.btn-row .spacer { flex: 1; }
+.wide { width: 100%; }
+.save-msg { font-size: 13px; color: var(--accent2); margin-top: 10px; }
+
+/* ---- 振り返り ---- */
+.summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 560px) { .summary-grid { grid-template-columns: 1fr; } }
+.summary-box { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.summary-box .label { font-size: 12px; color: var(--sub); }
+.summary-box .value { font-size: 26px; font-weight: 700; line-height: 1.3; }
+.summary-box .value .unit { font-size: 14px; font-weight: 500; color: var(--sub); margin-left: 3px; }
+.summary-box .hint { font-size: 11px; color: var(--sub); }
+
+.year-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.year-row h2 { margin: 0; }
+.year-arrow { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; width: 30px; height: 30px; font-size: 16px; cursor: pointer; flex-shrink: 0; }
+
+.chart-wrap svg { display: block; width: 100%; height: auto; }
+.ch-axis { stroke: var(--line2); }
+.ch-val { fill: var(--text); font-size: 13px; font-weight: 700; }
+.ch-lbl { fill: var(--sub); font-size: 12px; }
+
+.year-books { margin-top: 12px; }
+.yb { display: block; width: 100%; text-align: left; background: none; border: none; border-bottom: 1px solid var(--line); color: var(--text); font-size: 13px; padding: 7px 2px; cursor: pointer; }
+.yb > span:first-child { color: var(--sub); display: inline-block; width: 46px; }
+
+.bar-line { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; font-size: 13px; }
+.bar-line .bl-name { width: 80px; flex-shrink: 0; }
+.bar-line .bl-bar { flex: 1; height: 14px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.bar-line .bl-bar i { display: block; height: 100%; background: var(--star); }
+.bar-line .bl-val { width: 44px; text-align: right; flex-shrink: 0; }
+
+/* ---- 同期 ---- */
+.sync-status { font-size: 13px; padding: 9px 12px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); margin-bottom: 12px; word-break: break-all; }
+.sync-status.ok { border-color: var(--accent2); color: var(--accent2); }
+.sync-status.err { border-color: var(--warn); color: var(--warn); }

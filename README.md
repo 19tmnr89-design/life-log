@@ -32,6 +32,9 @@ furusato.css
 shopping.html                        🛒 買い物リスト（夫婦でリアルタイム共有）
 shopping.app.js / shopping.data.js   画面・同期 / 食材マスター
 shopping.css / shopping.sw.js / shopping.manifest.json / shopping-*.png
+
+dokusho.html                         📚 読書記録（読んだ本・学びのメモ・振り返り）
+dokusho.app.js / dokusho.css
 ```
 
 詳しい設計の経緯・データ形式・落とし穴は [`CLAUDE.md`](./CLAUDE.md) を参照。
@@ -73,3 +76,4 @@ GitHub の Settings → Pages で公開すると、次のURLでアクセスで�
 - `https://<ユーザー名>.github.io/life-log/hoken.html`（もしも）
 - `https://<ユーザー名>.github.io/life-log/furusato.html`（ふるさと納税）
 - `https://<ユーザー名>.github.io/life-log/shopping.html`（買い物リスト）
+- `https://<ユーザー名>.github.io/life-log/dokusho.html`（読書記録）

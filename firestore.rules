@@ -10,6 +10,7 @@
 //   money           お金ログ          life-log/money.html     （sync.js）
 //   hoken           もしもシート      life-log/hoken.html     （sync.js, SYNC_MODE=replace）
 //   furusato        ふるさと納税シート life-log/furusato.html  （sync.js）
+//   dokusho         読書記録          life-log/dokusho.html   （sync.js）
 //   shopping_lists  買い物リスト      life-log/shopping.html  （部屋ID + サブコレクション）
 //
 // 方針
@@ -36,6 +37,10 @@ service cloud.firestore {
       allow list, delete: if false;
     }
     match /furusato/{docId} {
+      allow get, create, update: if request.auth != null;
+      allow list, delete: if false;
+    }
+    match /dokusho/{docId} {
       allow get, create, update: if request.auth != null;
       allow list, delete: if false;
     }

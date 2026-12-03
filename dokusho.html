@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#11141a">
+<title>読書記録</title>
+<link rel="stylesheet" href="dokusho.css?v=20261204">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="header-inner">
+    <a href="index.html" class="home-link" title="ホームに戻る">←</a>
+    <h1>📚 読書記録</h1>
+    <span class="tagline">読んだ本と、学びのメモ</span>
+  </div>
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="shelf">📚 本棚</button>
+    <button class="tab-btn" data-tab="edit">✏️ 記録</button>
+    <button class="tab-btn" data-tab="memos">💡 メモ</button>
+    <button class="tab-btn" data-tab="stats">📊 振り返り</button>
+    <button class="tab-btn" data-tab="data">💾 データ</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- ============ 本棚 ============ -->
+  <section id="tab-shelf" class="tab-panel active">
+    <div class="card">
+      <div class="search-row">
+        <input type="search" id="shelf-q" placeholder="タイトル・著者・感想・メモで探す" autocomplete="off">
+        <select id="shelf-year" aria-label="読了年"></select>
+      </div>
+      <div class="chips" id="shelf-st">
+        <button type="button" class="chip active" data-st="">すべて</button>
+        <button type="button" class="chip" data-st="読書中">読書中</button>
+        <button type="button" class="chip" data-st="読了">読了</button>
+        <button type="button" class="chip" data-st="読みたい">読みたい</button>
+      </div>
+      <p class="note" id="shelf-count"></p>
+      <div id="shelf-list" class="book-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ 記録（本の追加・修正） ============ -->
+  <section id="tab-edit" class="tab-panel">
+    <div class="card">
+      <h2 id="edit-title">本を追加</h2>
+      <p class="note">タイトルだけでも保存できます。メモ（学び・引用）は保存後、本棚で本を開いて追加します。</p>
+      <div class="field">
+        <label for="f-title">タイトル</label>
+        <input type="text" id="f-title" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="f-author">著者</label>
+        <input type="text" id="f-author" autocomplete="off">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="f-kind">種別</label>
+          <select id="f-kind"></select>
+        </div>
+        <div class="field">
+          <label for="f-status">状態</label>
+          <select id="f-status"></select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>評価</label>
+          <div class="stars" id="f-stars"></div>
+        </div>
+        <div class="field">
+          <label for="f-date">読了日</label>
+          <input type="date" id="f-date">
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-note">感想・結論</label>
+        <textarea id="f-note" rows="5" placeholder="この本で一番伝えたいこと、読んで思ったこと"></textarea>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="f-save" class="btn-main">保存</button>
+        <button type="button" id="f-cancel" class="btn-sub" hidden>やめる</button>
+        <span class="spacer"></span>
+        <button type="button" id="f-delete" class="btn-danger" hidden>この本を削除</button>
+      </div>
+      <p id="f-msg" class="save-msg" hidden></p>
+    </div>
+  </section>
+
+  <!-- ============ メモ ============ -->
+  <section id="tab-memos" class="tab-panel">
+    <div class="card">
+      <h2>🎲 今日のふりかえり</h2>
+      <p class="note">これまでのメモから1つ選んで出します。</p>
+      <div id="memo-random"></div>
+      <div class="btn-row"><button type="button" id="memo-shuffle" class="btn-sub">別のメモを出す</button></div>
+    </div>
+    <div class="card">
+      <h2>すべてのメモ</h2>
+      <div class="search-row">
+        <input type="search" id="memo-q" placeholder="メモと本のタイトルで探す" autocomplete="off">
+      </div>
+      <p class="note" id="memo-count"></p>
+      <div id="memo-list" class="memo-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ 振り返り ============ -->
+  <section id="tab-stats" class="tab-panel">
+    <div class="card">
+      <div class="summary-grid" id="stat-summary"></div>
+    </div>
+    <div class="card">
+      <h2>年ごとの冊数</h2>
+      <p class="note">読了日が入っている「読了」の本を数えています。</p>
+      <div class="chart-wrap" id="stat-years"></div>
+    </div>
+    <div class="card">
+      <div class="year-row">
+        <button type="button" id="stat-prev" class="year-arrow" title="前の年">‹</button>
+        <h2 id="stat-year-label"></h2>
+        <button type="button" id="stat-next" class="year-arrow" title="次の年">›</button>
+      </div>
+      <div class="chart-wrap" id="stat-months"></div>
+      <div id="stat-year-books" class="year-books"></div>
+    </div>
+    <div class="card">
+      <h2>評価の分布</h2>
+      <div id="stat-rating"></div>
+    </div>
+  </section>
+
+  <!-- ============ データ ============ -->
+  <section id="tab-data" class="tab-panel">
+    <div class="card">
+      <h2>端末間の同期</h2>
+      <p class="note">同じ「同期コード（合言葉）」を入れた端末どうしで内容が同期されます。下の「ランダムなコードを作る」で作った長いコードを使ってください（短いコードは推測されるおそれがあります）。</p>
+      <div id="sync-status" class="sync-status">未接続</div>
+      <div class="field">
+        <input type="text" id="sync-code" placeholder="同期コード" autocomplete="off">
+      </div>
+      <div class="btn-row">
+        <button type="button" id="sync-connect" class="btn-main">同期を開始</button>
+        <button type="button" id="sync-disconnect" class="btn-sub" hidden>同期を解除</button>
+        <button type="button" id="sync-gen" class="btn-sub">ランダムなコードを作る</button>
+      </div>
+      <div id="sync-config-box" hidden>
+        <p class="note" style="margin-top:14px;">初回のみ、Firebaseの設定を貼り付けてください。</p>
+        <textarea id="sync-config-input" rows="6" placeholder='{ "apiKey": "...", "projectId": "...", "appId": "..." }'></textarea>
+        <button type="button" id="sync-config-save" class="btn-sub wide" style="margin-top:8px;">設定を保存</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>取り込み・バックアップ</h2>
+      <p class="note" id="data-count"></p>
+      <p class="note">JSONを読み込むと、まだ無い本・メモだけを追加します（同じものは二重になりません）。
+        取り込みは1台だけで行い、他の端末へは同期で配ってください。</p>
+      <div class="btn-row">
+        <label class="btn-main" style="cursor:pointer;">
+          JSONを読み込む
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
+        </label>
+        <button type="button" id="export-json" class="btn-sub">JSONを書き出す</button>
+      </div>
+      <p id="io-msg" class="save-msg" hidden></p>
+    </div>
+
+    <div class="card danger-zone">
+      <h2>全データ削除</h2>
+      <p class="note">この端末に保存された本とメモをすべて削除します。元に戻せません（同期中は他の端末からも消えます）。</p>
+      <button type="button" id="clear-all" class="btn-danger">すべて削除</button>
+    </div>
+  </section>
+
+</main>
+
+<!-- 本の詳細 -->
+<div id="book-overlay" class="overlay" hidden>
+  <div class="dialog" id="book-dialog"></div>
+</div>
+
+<script src="dokusho.app.js?v=20261204"></script>
+<script>
+  window.SYNC_APP = "dokusho";
+  window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);
+</script>
+<script type="module" src="sync.js"></script>
+</body>
+</html>
