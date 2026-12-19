@@ -879,6 +879,10 @@ function renderEntryHeader(){
 /* 履歴の検索。空白で区切った語がすべて含まれる記録だけ残す。
    内容・大項目・補足・金額（「3000」でも「3,000」でも）・日付（「2026-08」でも「2026/08」でも）が対象。 */
 let logQ = "";
+/* カレンダーで選んだ日（"YYYY-MM-DD"）。選ぶと、その日の前後1週間だけを出す。
+   名前を覚えていなくても「あの日何に使ったか」を日付から探せるように。検索の語とは併用できる。 */
+let logDay = "";
+const LOG_DAY_SPAN = 7;
 const logHay = r => [r.s, rCat(r), r.n || "", r.m, yen(r.m), r.d, r.d.replace(/-/g, "/"),
                      rType(r) === "i" ? "収入" : rKind(r)].join(" ").toLowerCase();
 function renderLog(){
@@ -890,7 +894,10 @@ function renderLog(){
     return;
   }
   const words = logQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const rs = words.length ? all.filter(r => { const h = logHay(r); return words.every(w => h.includes(w)); }) : all;
+  let rs = words.length ? all.filter(r => { const h = logHay(r); return words.every(w => h.includes(w)); }) : all;
+  const dayFrom = logDay && shiftDay(logDay, -LOG_DAY_SPAN), dayTo = logDay && shiftDay(logDay, +LOG_DAY_SPAN);
+  if(logDay) rs = rs.filter(r => r.d >= dayFrom && r.d <= dayTo);
+  renderLogDayBar();
   /* 日付ごとの支出合計（検索中は、見つかった記録だけの合計） */
   const daySum = {};
   rs.forEach(r => { if(rType(r) === "e") daySum[r.d] = (daySum[r.d] || 0) + r.m; });
@@ -901,10 +908,19 @@ function renderLog(){
     html += `<p class="loghit">${yen(rs.length)}件見つかりました${rs.length ? `　支出 ${yen(e)}円` + (i ? `／収入 ${yen(i)}円` : "") : ""}</p>`;
     if(!rs.length){ $("logBody").innerHTML = html; return; }
   }
+  if(logDay && !rs.length){
+    $("logBody").innerHTML = html + `<p class="empty">この前後1週間の記録はありません。</p>`; return;
+  }
+  /* 選んだ日に記録が無くても、どこが選んだ日か分かるよう見出しだけ差し込む（新しい順なので、より古い日の手前に） */
+  const dayHead = d => `<div class="day${d === logDay ? " pick" : ""}" data-day="${d}">${d.replace(/-/g,"/")}（${wd(d)}）`;
+  let pickShown = !logDay || rs.some(r => r.d === logDay);
   for(const r of rs.slice(0, 300)){
+    if(!pickShown && r.d < logDay){
+      html += dayHead(logDay) + `<span class="none">記録なし</span></div>`; pickShown = true;
+    }
     if(r.d !== cur){
       cur = r.d;
-      html += `<div class="day">${cur.replace(/-/g,"/")}（${wd(cur)}）　支出 ${yen(daySum[cur] || 0)}円</div>`;
+      html += dayHead(cur) + `　支出 ${yen(daySum[cur] || 0)}円</div>`;
     }
     const col = rType(r) === "i" ? "var(--income)" : rKind(r) === I ? "var(--invest)" : "var(--accent)";
     html += `<div class="rec" data-e="${esc(r.id)}" role="button" tabindex="0">
@@ -913,6 +929,7 @@ function renderLog(){
       <span class="m">${rType(r) === "i" ? "+" : ""}${yen(r.m)}</span>
       <span class="x" aria-hidden="true">›</span></div>`;
   }
+  if(!pickShown) html += dayHead(logDay) + `<span class="none">記録なし</span></div>`;
   $("logBody").innerHTML = html;
   if(rs.length > 300) $("logBody").insertAdjacentHTML("beforeend",
     `<p class="hint" style="text-align:center;margin-top:14px">新しい順に300件を表示しています${words.length ? "" : "。古い記録は上の欄で探せます"}</p>`);
@@ -923,6 +940,23 @@ $("logSearch").addEventListener("input", e => {
 });
 $("logClear").addEventListener("click", () => {
   logQ = ""; $("logSearch").value = ""; $("logClear").hidden = true; renderLog(); $("logSearch").focus();
+});
+function renderLogDayBar(){
+  const bar = $("logDayBar");
+  bar.hidden = !logDay;
+  if(logDay) bar.innerHTML = `📅 <span><b>${logDay.replace(/-/g,"/")}（${wd(logDay)}）</b> の前後1週間</span>`
+    + `<button id="logDayClear">✕ 解除</button>`;
+}
+$("logDate").addEventListener("change", e => {
+  if(!e.target.value) return;
+  logDay = e.target.value; renderLog();
+  /* 選んだ日の見出しまでスクロール。ページごとスクロールする作りなので、上の金額や検索欄の分だけ余白を取る */
+  const h = document.querySelector(`#logBody .day.pick`);
+  if(h) window.scrollTo({ top: h.getBoundingClientRect().top + window.scrollY - 90, behavior:"smooth" });
+});
+$("logDayBar").addEventListener("click", e => {
+  if(!e.target.closest("#logDayClear")) return;
+  logDay = ""; $("logDate").value = ""; renderLog();
 });
 $("logBody").addEventListener("click", e => {
   const row = e.target.closest("[data-e]"); if(!row) return;
@@ -1008,6 +1042,7 @@ $("logMode").addEventListener("click", e => {
   $("expWrap").hidden = logMode !== "chart";
   $("anaWrap").hidden = logMode !== "ana";
   $("logBody").hidden = $("logSearchBox").hidden = logMode !== "list";
+  $("logDayBar").hidden = logMode !== "list" || !logDay;
   renderLogMode();
 });
 $("expRange").addEventListener("click", e => {

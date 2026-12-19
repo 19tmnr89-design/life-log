@@ -281,6 +281,22 @@ button,a,label,.tile{touch-action:manipulation}
 .loghit{font-size:11.5px;color:var(--sub);margin:2px 2px 4px}
 #logSearchBox{margin-top:2px}
 .searchbox[hidden]{display:none}
+/* 検索欄の右に、日付で飛ぶためのカレンダーボタン。
+   iOS は非表示の date 入力に showPicker() が効かないので、実物の input をボタンの上に透明で重ねている（第10章）。 */
+.logtools{display:flex;gap:7px;align-items:flex-start}
+.logtools[hidden]{display:none}
+.logtools .searchbox{flex:1;min-width:0}
+.logcal{position:relative;overflow:hidden;flex:none;width:42px;height:39px;display:flex;
+  align-items:center;justify-content:center;font-size:17px;cursor:pointer;
+  background:var(--panel);border:1px solid var(--line);border-radius:11px}
+.logcal input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:none;padding:0;margin:0;cursor:pointer}
+.logdaybar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--accent);
+  border:1px solid var(--accent);border-radius:10px;padding:7px 8px 7px 12px;margin:0 0 6px}
+.logdaybar[hidden]{display:none}
+.logdaybar b{font-weight:700}
+.logdaybar button{margin-left:auto;color:var(--sub);font-size:12px;padding:2px 6px}
+.day.pick{color:var(--accent)}
+.day .none{font-weight:400;color:var(--dim);margin-left:6px}
 .empty{text-align:center;color:var(--dim);font-size:12.5px;padding:52px 20px;line-height:1.8}
 
 /* ---- 大項目別の横棒 ---- */
