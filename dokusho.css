@@ -190,3 +190,28 @@ button { font-family: inherit; }
 .sync-status { font-size: 13px; padding: 9px 12px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); margin-bottom: 12px; word-break: break-all; }
 .sync-status.ok { border-color: var(--accent2); color: var(--accent2); }
 .sync-status.err { border-color: var(--warn); color: var(--warn); }
+/* ---- シリーズと登場人物 ---- */
+.chips-label { font-size: 12px; color: var(--sub); align-self: center; }
+.series-bar { border-top: 1px solid var(--line); padding-top: 10px; }
+.so-num { display: inline-block; min-width: 22px; margin-right: 6px; color: var(--accent2); font-weight: 700; }
+.chr-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 640px) { .chr-list { grid-template-columns: 1fr; } }
+.chr {
+  display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; min-width: 0;
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px 12px; cursor: pointer; font-size: 14px;
+}
+.chr:hover { border-color: var(--accent); }
+.chr img { width: 44px; height: 44px; object-fit: cover; object-position: top; border-radius: 6px; flex-shrink: 0; }
+.chr-body { min-width: 0; flex: 1; }
+.chr-body .book-title { display: block; overflow-wrap: anywhere; }
+.chr-tx { font-size: 12px; color: var(--sub); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chr-imgs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.chr-imgs img { max-width: 100%; max-height: 260px; border-radius: 8px; }
+.yb.film { font-size: 14px; padding: 10px 2px; }
+.yb.film > .so-num { width: auto; color: var(--accent2); }
+.yb.film small { color: var(--sub); }
+.film-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+@media (max-width: 480px) { .film-checks { grid-template-columns: 1fr; gap: 10px; } }
+.sum-fold { margin-bottom: 10px; }
+.sum-fold summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--accent); padding: 6px 0; }

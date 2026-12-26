@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#11141a">
 <title>読書・鑑賞記録</title>
-<link rel="stylesheet" href="dokusho.css?v=20261204e">
+<link rel="stylesheet" href="dokusho.css?v=20261226">
 </head>
 <body>
 
@@ -35,6 +35,11 @@
       </div>
       <div class="chips" id="shelf-cat"></div>
       <div class="chips sub" id="shelf-st"></div>
+      <div class="chips sub" id="shelf-se" hidden></div>
+      <div id="series-bar" class="series-bar" hidden>
+        <div class="chips" id="series-mode"></div>
+        <div class="chips sub" id="series-sort"></div>
+      </div>
       <p class="note" id="shelf-count"></p>
       <div id="shelf-list" class="book-list"></div>
     </div>
@@ -75,6 +80,17 @@
         <div class="field" id="fw-ep" hidden>
           <label for="f-ep">話数</label>
           <input type="text" id="f-ep" autocomplete="off" placeholder="例: 24話、1期 12話">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="f-se">シリーズ <span class="hint-inline">無ければ空のまま</span></label>
+          <input type="text" id="f-se" list="se-list" autocomplete="off">
+          <datalist id="se-list"></datalist>
+        </div>
+        <div class="field">
+          <label for="f-so">シリーズの中の順番（時系列順）</label>
+          <input type="number" id="f-so" inputmode="decimal" step="any" placeholder="例: 3">
         </div>
       </div>
       <div class="field-row">
@@ -202,7 +218,7 @@
   <div class="dialog" id="book-dialog"></div>
 </div>
 
-<script src="dokusho.app.js?v=20261204e"></script>
+<script src="dokusho.app.js?v=20261226"></script>
 <script>
   window.SYNC_APP = "dokusho";
   window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);

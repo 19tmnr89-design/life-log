@@ -4,8 +4,9 @@
  * 記録は k で種類が分かれる（money-log / furusato と同じ考え方）。
  *   作品 {k:"book", id, cat:"本"|"アニメ"|"映画", t:タイトル, au:著者, kind:"書籍"|"電子書籍",
  *         st:状態, r:評価0〜5（0.5刻み。0=なし）, d:"YYYY-MM-DD" か "YYYY-MM"（月まで）,
- *         yr:公開年, ep:話数, sum:概要（あらすじ）, note:感想}
+ *         yr:公開年, ep:話数, sum:概要（あらすじ）, note:感想, se:シリーズ名, so:シリーズの中の順番（時系列順）}
  *   メモ {k:"memo", id, b:作品のid, tx:本文（改行あり）, d:"YYYY-MM-DD"}
+ *   人物 {k:"chr", id, se:シリーズ名, n:名前, tx:説明, f:[出てくる作品のid], img:[小さな画像の data URL]（あるときだけ）}
  *
  * - 最初は本だけのアプリとして作ったので、cat の無い作品は「本」として扱う（catOf）。保存し直しはしない。
  * - au / kind は本だけ、yr / sum はアニメ・映画、ep はアニメだけで使う。
@@ -39,6 +40,8 @@ let RECORDS = [];
 const view = {
   shelfCat: "", shelfPhase: "", shelfYear: "", statCat: "本", statYear: new Date().getFullYear(),
   editingId: null, openBookId: null, editingMemoId: null, randomMemoId: null, rating: 0,
+  series: "", seriesMode: "works", seriesSort: "so",   // シリーズ表示（series が空なら普段の一覧）
+  openChrId: null, editingChr: false, back: [],        // 人物の詳細と、ダイアログの中で戻る先
 };
 
 const $ = id => document.getElementById(id);
@@ -78,6 +81,25 @@ const catOf = w => (w && CATS[w.cat]) ? w.cat : "本";
 const phaseOf = w => PHASE[w.st] || "done";
 const yearOf = w => (w.d || "").slice(0, 4);
 const isDone = w => phaseOf(w) === "done" && !!w.d;
+
+/* シリーズと登場人物 */
+const chrs = () => RECORDS.filter(r => r.k === "chr");
+const chrById = id => RECORDS.find(r => r.k === "chr" && r.id === id);
+const seriesNames = () => [...new Set([...works(), ...chrs()].map(r => r.se).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
+const orderOf = w => w.so == null ? Infinity : w.so;
+const cmp = (a, b) => a === b ? 0 : a < b ? -1 : 1; // Infinity 同士の引き算（NaN）を避ける
+function worksIn(se, sort) {
+  return works().filter(w => w.se === se).sort((a, b) =>
+    (sort === "yr" ? cmp(a.yr || Infinity, b.yr || Infinity) : 0) || cmp(orderOf(a), orderOf(b)) || a.t.localeCompare(b.t, "ja"));
+}
+const filmsOf = c => (c.f || []).map(workById).filter(Boolean).sort((a, b) => cmp(orderOf(a), orderOf(b)));
+/* 人物は、最初に出てくる作品の順 → 名前順 */
+function sortChrs(list) {
+  const first = new Map(list.map(c => [c, Math.min(Infinity, ...filmsOf(c).map(orderOf))]));
+  return list.slice().sort((a, b) => cmp(first.get(a), first.get(b)) || a.n.localeCompare(b.n, "ja"));
+}
+const castOf = id => sortChrs(chrs().filter(c => (c.f || []).includes(id)));
+const imgsOf = c => (c.img || []).filter(s => /^data:image\/(jpeg|png|webp);base64,/.test(s));
 
 /* 並び: 途中 → 済み（新しい順） → これから。同じ中ではタイトル順 */
 function sortWorks(list) {
@@ -149,6 +171,16 @@ function showTab(name) {
 /* ================= 一覧 ================= */
 
 function renderShelf() {
+  const names = seriesNames();
+  if (view.series && !names.includes(view.series)) view.series = "";
+  $("shelf-se").hidden = !names.length;
+  $("shelf-se").innerHTML = `<span class="chips-label">シリーズ</span>` + names.map(n =>
+    `<button type="button" class="chip${n === view.series ? " active" : ""}" data-se="${esc(n)}">${esc(n)}${n === view.series ? " ✕" : ""}</button>`).join("");
+  const on = !!view.series;
+  ["shelf-cat", "shelf-st", "shelf-year"].forEach(id => { $(id).hidden = on; });
+  $("series-bar").hidden = !on;
+  if (on) { renderSeries(); return; }
+
   $("shelf-cat").innerHTML = catChips(view.shelfCat, true);
 
   // 状態チップ: 種類を選んでいればその言葉（読了／見た）、すべてなら共通の言葉（途中・済み・これから）
@@ -190,31 +222,185 @@ function renderShelf() {
   }).join("") : `<div class="empty-note">${works().length ? "条件に合う作品がありません" : "まだ何もありません。「✏️ 記録」から追加するか、「💾 データ」から取り込んでください。"}</div>`;
 }
 
+/* ================= シリーズ（作品と登場人物） ================= */
+
+function renderSeries() {
+  const se = view.series, people = view.seriesMode === "chr";
+  const btn = (attr, v, cur, label) => `<button type="button" class="chip${v === cur ? " active" : ""}" data-${attr}="${v}">${label}</button>`;
+  const all = worksIn(se, view.seriesSort), allChr = chrs().filter(c => c.se === se);
+  $("series-mode").innerHTML = btn("smode", "works", view.seriesMode, `作品 ${all.length}`) + btn("smode", "chr", view.seriesMode, `登場人物 ${allChr.length}`);
+  $("series-sort").innerHTML = people
+    ? `<button type="button" class="chip" data-newchr="">＋ 人物を追加</button>`
+    : btn("ssort", "so", view.seriesSort, "時系列順") + btn("ssort", "yr", view.seriesSort, "公開順");
+
+  const ws = words($("shelf-q").value);
+  const hit = arr => { const hay = arr.join("\n").toLowerCase(); return ws.every(x => hay.includes(x)); };
+  let list, total;
+  if (people) {
+    total = allChr.length;
+    list = sortChrs(allChr).filter(c => hit([c.n, c.tx, ...filmsOf(c).map(w => w.t)]));
+    $("shelf-list").innerHTML = list.map(chrCard).join("");
+  } else {
+    total = all.length;
+    list = all.filter(w => hit([w.t, w.au, w.sum, w.note, w.yr, ...memosOf(w.id).map(m => m.tx), ...castOf(w.id).map(c => c.n)]));
+    $("shelf-list").innerHTML = list.map(w => {
+      const nc = castOf(w.id).length, mc = memosOf(w.id).length;
+      return `<button type="button" class="book" data-id="${esc(w.id)}">
+        <span class="book-title">${w.so != null ? `<span class="so-num">${esc(w.so)}</span>` : ""}${esc(w.t)}</span>
+        <span class="book-meta">
+          ${phaseOf(w) !== "done" ? `<span class="badge ph-${phaseOf(w)}">${esc(w.st)}</span>` : ""}
+          ${w.yr ? `<span>${esc(w.yr)}年公開</span>` : ""}
+          ${starHtml(w.r)}
+          ${w.d ? `<span>${fmtDate(w.d)}</span>` : ""}
+          ${nc ? `<span>👤${nc}</span>` : ""}
+          ${mc ? `<span>💬${mc}</span>` : ""}
+        </span>
+      </button>`;
+    }).join("");
+  }
+  $("shelf-count").textContent = `${list.length}件` + (list.length !== total ? `（全${total}件中）` : "");
+  if (!list.length) $("shelf-list").innerHTML = `<div class="empty-note">${total ? "条件に合うものがありません" : "まだありません"}</div>`;
+}
+
+function chrCard(c) {
+  const im = imgsOf(c)[0];
+  return `<button type="button" class="chr" data-chr="${esc(c.id)}">
+    ${im ? `<img src="${im}" alt="">` : ""}
+    <span class="chr-body"><span class="book-title">${esc(c.n)}</span>${c.tx ? `<span class="chr-tx">${esc(c.tx)}</span>` : ""}</span>
+  </button>`;
+}
+
+function renderChrDialog() {
+  const c = chrById(view.openChrId);
+  if (!c) { closeBook(); return; }
+  if (view.editingChr) { renderChrForm(c); return; }
+  const films = filmsOf(c);
+  $("book-dialog").innerHTML = `
+    ${dialogHead("👤", c.n)}
+    <div class="book-meta big">${c.se ? `<span>${esc(c.se)}</span>` : ""}</div>
+    ${imgsOf(c).length ? `<div class="chr-imgs">${imgsOf(c).map(s => `<img src="${s}" alt="">`).join("")}</div>` : ""}
+    ${c.tx ? `<div class="book-note">${esc(c.tx)}</div>` : `<p class="note">説明はまだありません。</p>`}
+    <div class="btn-row"><button type="button" class="btn-sub" data-act="chr-edit">✏️ 直す</button></div>
+    <h3 class="detail-h">🎬 出てくる作品（${films.length}件）</h3>
+    ${films.map(w => `<button type="button" class="yb film" data-open="${esc(w.id)}">${w.so != null ? `<span class="so-num">${esc(w.so)}</span>` : ""}${esc(w.t)}${w.yr ? ` <small>${esc(w.yr)}年</small>` : ""}</button>`).join("") || `<p class="note">まだありません。</p>`}`;
+}
+
+/* 追加と修正で共通。c.id が無ければ新規 */
+function renderChrForm(c) {
+  const opts = worksIn(c.se, "so");
+  $("book-dialog").innerHTML = `
+    ${dialogHead("👤", c.id ? "人物を直す" : "人物を追加")}
+    <div class="field"><label for="c-name">名前</label><input type="text" id="c-name" autocomplete="off" value="${esc(c.n)}"></div>
+    <div class="field"><label for="c-tx">説明</label><textarea id="c-tx" rows="6">${esc(c.tx)}</textarea></div>
+    ${imgsOf(c).length ? `<div class="field"><label><input type="checkbox" id="c-noimg"> 画像を消す</label></div>` : ""}
+    <div class="field"><label>出てくる作品</label>
+      <div class="film-checks">${opts.map(w => `<label><input type="checkbox" value="${esc(w.id)}"${(c.f || []).includes(w.id) ? " checked" : ""}> ${esc(w.t)}</label>`).join("")}</div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn-main" data-act="chr-save">保存</button>
+      <button type="button" class="btn-sub" data-act="chr-cancel">やめる</button>
+      <span class="spacer"></span>
+      ${c.id ? `<button type="button" class="btn-danger" data-act="chr-del">削除</button>` : ""}
+    </div>`;
+}
+
+function saveChr() {
+  const n = $("c-name").value.trim();
+  if (!n) { alert("名前を入れてください"); $("c-name").focus(); return; }
+  let c = chrById(view.openChrId);
+  if (!c) {
+    c = { k: "chr", id: uid(), se: view.newChrSe };
+    RECORDS.push(c);
+  }
+  // この画面に出していない作品（シリーズを変えたものなど）とのつながりは残す
+  const shown = [...document.querySelectorAll(".film-checks input")];
+  const shownIds = shown.map(i => i.value);
+  c.f = (c.f || []).filter(id => !shownIds.includes(id)).concat(shown.filter(i => i.checked).map(i => i.value));
+  c.n = n;
+  c.tx = $("c-tx").value.trim();
+  if ($("c-noimg")?.checked) delete c.img;
+  view.openChrId = c.id;
+  view.editingChr = false;
+  save();
+  renderChrDialog();
+}
+
+/* 作品の画面から足すときは workId の作品にチェックを入れておく */
+function newChr(workId) {
+  const w = workById(workId);
+  if (!leaveDialog()) return;
+  view.newChrSe = w ? w.se : view.series;
+  view.openBookId = null;
+  view.openChrId = null;
+  view.editingChr = true;
+  renderChrForm({ se: view.newChrSe, n: "", tx: "", f: w ? [w.id] : [] });
+  $("book-overlay").hidden = false;
+  $("book-overlay").scrollTop = 0;
+}
+
 /* ================= 作品の詳細（ダイアログ） ================= */
 
-function openBook(id) {
-  view.openBookId = id;
+/* 作品 ⇄ 人物を行き来できるよう、開いていたものを back に積む。書きかけのメモがあれば確かめる */
+function leaveDialog() {
+  if ($("book-overlay").hidden) { view.back = []; return true; }
+  const typing = view.openBookId && ($("memo-new")?.value.trim() || view.editingMemoId);
+  if (typing && !confirm("書きかけのメモは消えます。移動しますか？")) return false;
+  if (view.openBookId) view.back.push({ book: view.openBookId });
+  else if (view.openChrId) view.back.push({ chr: view.openChrId });
+  return true;
+}
+function showDialog(to) {
+  view.openBookId = to.book || null;
+  view.openChrId = to.chr || null;
   view.editingMemoId = null;
-  renderBookDialog();
+  view.editingChr = false;
+  $("book-dialog").innerHTML = "";
   $("book-overlay").hidden = false;
+  if (to.book) renderBookDialog(); else renderChrDialog();
+  $("book-overlay").scrollTop = 0;
+}
+function openBook(id) { if (leaveDialog()) showDialog({ book: id }); }
+function openChr(id) { if (leaveDialog()) showDialog({ chr: id }); }
+function goBack() {
+  // 消した作品・人物は飛ばす
+  let to;
+  do { to = view.back.pop(); } while (to && !(to.book ? workById(to.book) : chrById(to.chr)));
+  if (to) showDialog(to); else closeBook();
 }
 function closeBook() {
   view.openBookId = null;
+  view.openChrId = null;
   view.editingMemoId = null;
+  view.editingChr = false;
+  view.back = [];
   $("book-overlay").hidden = true;
+}
+function dialogHead(icon, title) {
+  return `<div class="dlg-head">
+      ${view.back.length ? `<button type="button" class="dlg-x" data-act="back" title="前に戻る">←</button>` : ""}
+      <h2><span class="cat-icon">${icon}</span>${esc(title)}</h2>
+      <button type="button" class="dlg-x" data-act="close" title="閉じる">✕</button>
+    </div>`;
+}
+
+/* 概要。長いもの（映画のストーリーのメモなど）は折りたたんでおく */
+function sumHtml(w, open) {
+  const body = `<div class="book-note sum">${noteHtml(w.sum)}</div>`;
+  const lines = w.sum.split("\n").length;
+  if (w.sum.length <= 400 && lines <= 10) return `<div class="box-label">概要</div>${body}`;
+  return `<details class="sum-fold" id="dlg-sum"${open ? " open" : ""}><summary>概要・ストーリー（${lines}行）</summary>${body}</details>`;
 }
 
 function renderBookDialog() {
   const w = workById(view.openBookId);
   if (!w) { closeBook(); return; }
   const c = CATS[catOf(w)];
+  const sumOpen = $("dlg-sum")?.open; // メモの追加などで描き直しても、開いた概要は閉じない
+  const cast = castOf(w.id);
   // 移した感想（id が "nt" で始まる）を先頭に
   const ms = memosOf(w.id).sort((a, b) => (b.id.startsWith("nt") ? 1 : 0) - (a.id.startsWith("nt") ? 1 : 0));
   $("book-dialog").innerHTML = `
-    <div class="dlg-head">
-      <h2><span class="cat-icon">${c.icon}</span>${esc(w.t)}</h2>
-      <button type="button" class="dlg-x" data-act="close" title="閉じる">✕</button>
-    </div>
+    ${dialogHead(c.icon, w.t)}
     <div class="book-meta big">
       <span class="badge ph-${phaseOf(w)}">${esc(w.st)}</span>
       ${starHtml(w.r)}
@@ -223,10 +409,15 @@ function renderBookDialog() {
       ${w.au ? `<span>${esc(w.au)}</span>` : ""}
       ${w.yr ? `<span>${w.yr}年公開</span>` : ""}
       ${w.ep ? `<span>${esc(w.ep)}</span>` : ""}
+      ${w.se ? `<span>${esc(w.se)}${w.so != null ? ` ${esc(w.so)}番目` : ""}</span>` : ""}
     </div>
-    ${w.sum ? `<div class="box-label">概要</div><div class="book-note sum">${esc(w.sum)}</div>` : ""}
+    ${w.sum ? sumHtml(w, sumOpen) : ""}
     ${w.note ? `<div class="box-label">感想・結論</div><div class="book-note">${noteHtml(w.note)}</div>` : ""}
     <div class="btn-row"><button type="button" class="btn-sub" data-act="edit">✏️ 情報を直す</button></div>
+
+    ${w.se || cast.length ? `<h3 class="detail-h">👤 登場人物（${cast.length}人）</h3>
+    <div class="chr-list">${cast.map(chrCard).join("") || `<p class="note">まだありません。</p>`}</div>
+    ${w.se ? `<div class="btn-row"><button type="button" class="btn-link" data-newchr="${esc(w.id)}">＋ 人物を追加</button></div>` : ""}` : ""}
 
     <h3 class="detail-h">${c.memo}（${ms.length}件）</h3>
     <div class="memo-list">${ms.map(m => view.editingMemoId === m.id ? `
@@ -257,6 +448,17 @@ function onDialogClick(e) {
   const act = btn.dataset.act;
   const w = workById(view.openBookId);
   if (act === "close") closeBook();
+  else if (act === "back") goBack();
+  else if (act === "chr-edit") { view.editingChr = true; renderChrDialog(); }
+  else if (act === "chr-save") saveChr();
+  else if (act === "chr-cancel") {
+    if (view.openChrId) { view.editingChr = false; renderChrDialog(); } else goBack();
+  } else if (act === "chr-del") {
+    if (!confirm("この人物を削除しますか？")) return;
+    RECORDS = RECORDS.filter(r => r.id !== view.openChrId);
+    save();
+    goBack();
+  }
   else if (act === "edit") { const id = w.id; closeBook(); startEdit(id); }
   else if (act === "memo-add") {
     const tx = $("memo-new").value.trim();
@@ -339,6 +541,9 @@ function fillForm(w, cat) {
   // 本は、感想がまだ無ければひな形を入れておく（書かなかった見出しは保存時に消える）
   $("f-note").value = w && w.note ? w.note : NOTE_TEMPLATE;
   $("f-sum").value = w ? w.sum || "" : "";
+  // シリーズを見ているときに足す作品は、そのシリーズにしておく
+  $("f-se").value = w ? w.se || "" : view.series;
+  $("f-so").value = w && w.so != null ? w.so : "";
   view.rating = w ? w.r || 0 : 0;
   renderStars();
   $("f-cancel").hidden = !w;
@@ -365,11 +570,13 @@ function saveForm() {
     if (cat === "アニメ" && $("f-ep").value.trim()) data.ep = $("f-ep").value.trim();
     if ($("f-sum").value.trim()) data.sum = $("f-sum").value.trim();
   }
+  const se = $("f-se").value.trim(), so = parseFloat($("f-so").value);
+  if (se) { data.se = se; if (Number.isFinite(so)) data.so = so; }
   let id = view.editingId;
   if (id) {
     // 種類を変えたときに前の種類の項目が残らないよう、決まった項目を入れ直す（id・k はそのまま）
     const w = workById(id);
-    ["cat", "au", "kind", "yr", "ep", "sum", "note"].forEach(k => delete w[k]);
+    ["cat", "au", "kind", "yr", "ep", "sum", "note", "se", "so"].forEach(k => delete w[k]);
     Object.assign(w, data);
   } else { id = uid(); RECORDS.push({ k: "book", id, ...data }); }
   // 本からアニメ・映画に変えたときは、感想・結論をメモに移して消さない
@@ -387,6 +594,7 @@ function deleteWork() {
   const mc = memosOf(w.id).length;
   if (!confirm(`「${w.t}」を削除しますか？` + (mc ? `\nメモ${mc}件も一緒に消えます。` : ""))) return;
   RECORDS = RECORDS.filter(r => r.id !== w.id && r.b !== w.id);
+  chrs().forEach(c => { if ((c.f || []).includes(w.id)) c.f = c.f.filter(x => x !== w.id); });
   save();
   fillForm(null);
   showTab("shelf");
@@ -509,7 +717,7 @@ function renderData() {
   const bytes = new Blob([JSON.stringify({ records: RECORDS })]).size;
   const per = CAT_NAMES.map(c => `${c} ${works().filter(w => catOf(w) === c).length}${CATS[c].unit}`).join("・");
   $("data-count").textContent =
-    `この端末: ${per}・メモ ${memos().length}件（データ量 ${(bytes / 1024).toFixed(1)}KB。同期の上限1MBの ${(bytes / 1048576 * 100).toFixed(1)}%）`;
+    `この端末: ${per}・メモ ${memos().length}件${chrs().length ? `・人物 ${chrs().length}人` : ""}（データ量 ${(bytes / 1024).toFixed(1)}KB。同期の上限1MBの ${(bytes / 1048576 * 100).toFixed(1)}%）`;
 }
 
 function importJson(file) {
@@ -520,15 +728,16 @@ function importJson(file) {
       let data = JSON.parse(reader.result);
       if (!Array.isArray(data)) data = data.records;
       if (!Array.isArray(data)) throw new Error("作品とメモの配列が見つかりません");
-      const valid = data.filter(r => r && r.id && ((r.k === "book" && r.t) || (r.k === "memo" && r.b && r.tx)));
+      const valid = data.filter(r => r && r.id && ((r.k === "book" && r.t) || (r.k === "memo" && r.b && r.tx) || (r.k === "chr" && r.n)));
       const have = new Set(RECORDS.map(r => r.id));
       const add = valid.filter(r => !have.has(r.id));
-      const nw = add.filter(r => r.k === "book").length, nm = add.length - nw;
+      const nw = add.filter(r => r.k === "book").length, nm = add.filter(r => r.k === "memo").length, nc = add.length - nw - nm;
+      const what = `作品 ${nw}件・メモ ${nm}件` + (nc ? `・人物 ${nc}人` : "");
       if (!add.length) { msg.textContent = "新しく追加するものはありませんでした（すべて取り込み済み）。"; msg.hidden = false; return; }
-      if (!confirm(`作品 ${nw}件・メモ ${nm}件を追加します。よろしいですか？`)) return;
+      if (!confirm(`${what}を追加します。よろしいですか？`)) return;
       RECORDS.push(...add);
       save();
-      msg.textContent = `作品 ${nw}件・メモ ${nm}件を追加しました。` +
+      msg.textContent = `${what}を追加しました。` +
         (valid.length - add.length ? `（取り込み済みの ${valid.length - add.length}件は飛ばしました）` : "") +
         (data.length - valid.length ? `（形式が違う ${data.length - valid.length}件は読み込みませんでした）` : "");
       msg.hidden = false;
@@ -560,6 +769,7 @@ function genCode() {
 /* ================= 描画・初期化 ================= */
 
 function renderAll() {
+  $("se-list").innerHTML = seriesNames().map(n => `<option value="${esc(n)}">`).join("");
   renderShelf();
   renderMemos();
   renderStats();
@@ -585,7 +795,22 @@ function init() {
     const c = e.target.closest(".chip"); if (!c) return;
     view.shelfPhase = c.dataset.phase; renderShelf();
   });
+  $("shelf-se").addEventListener("click", e => {
+    const c = e.target.closest("[data-se]"); if (!c) return;
+    view.series = c.dataset.se === view.series ? "" : c.dataset.se; // もう一度押すと普段の一覧に戻る
+    if (!view.editingId) $("f-se").value = view.series;
+    renderShelf();
+  });
+  $("series-bar").addEventListener("click", e => {
+    const c = e.target.closest(".chip"); if (!c) return;
+    if (c.dataset.smode) view.seriesMode = c.dataset.smode;
+    else if (c.dataset.ssort) view.seriesSort = c.dataset.ssort;
+    else return;
+    renderShelf();
+  });
   document.addEventListener("click", e => {
+    const nc = e.target.closest("[data-newchr]"); if (nc) { newChr(nc.dataset.newchr); return; }
+    const ch = e.target.closest("[data-chr]"); if (ch) { openChr(ch.dataset.chr); return; }
     const bk = e.target.closest(".book[data-id]"); if (bk) { openBook(bk.dataset.id); return; }
     const op = e.target.closest("[data-open]"); if (op && workById(op.dataset.open)) openBook(op.dataset.open);
   });
@@ -650,6 +875,7 @@ function init() {
     if (migrateMediaNotes()) persist(); // 他の端末から以前の形のデータが来たとき
     renderAll();
     if (view.openBookId && !view.editingMemoId && !$("memo-new")?.value) renderBookDialog();
+    if (view.openChrId && !view.editingChr) renderChrDialog();
   });
 
   /* 起動時は、以前の形のデータを実際に移したときだけ保存する（何も変えていないのに persist() しない）。
