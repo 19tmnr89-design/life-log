@@ -29,8 +29,13 @@ function today() {
 
 /* ================= データ ================= */
 
+/* Firestore は配列の中の配列を保存できないので、同期で送るときだけ表の行を {c:[…]} に包む（sync.js が使う）。
+   端末の中では rows:[[文字列]] のまま。古い版の sync.js が包んだまま保存した場合に備えて、load() でも戻す */
+window.SYNC_ENCODE = r => r.k === "table" ? { ...r, rows: r.rows.map(x => Array.isArray(x) ? { c: x } : x) } : r;
+window.SYNC_DECODE = r => r.k === "table" ? { ...r, rows: r.rows.map(x => Array.isArray(x) ? x : x.c) } : r;
+
 function load() {
-  try { const a = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(a) ? a : []; }
+  try { const a = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(a) ? a.map(window.SYNC_DECODE) : []; }
   catch (e) { console.warn("データの読み込みに失敗しました", e); return []; }
 }
 function save() {

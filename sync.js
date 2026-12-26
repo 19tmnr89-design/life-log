@@ -94,6 +94,12 @@ function unionRecords(a, b) {
   return out;
 }
 
+// Firestore は「配列の中の配列」を保存できない（setDoc が invalid-argument で失敗する）。
+// そういう記録を持つアプリは window.SYNC_ENCODE / SYNC_DECODE（記録 → 記録）を指定し、
+// 送る直前と受け取った直後にだけ形を変える。未指定のアプリは何も変わらない。
+const toRemote = list => typeof window.SYNC_ENCODE === "function" ? list.map(r => window.SYNC_ENCODE(r)) : list;
+const fromRemote = list => typeof window.SYNC_DECODE === "function" ? list.map(r => window.SYNC_DECODE(r)) : list;
+
 function effectiveConfig() {
   const pasted = localStorage.getItem(CFG_KEY);
   if (pasted) {
@@ -140,7 +146,7 @@ async function pushNow() {
   try {
     const body = REPLACE_MODE
       ? { payload: loadLocal(), updatedAt: Date.now(), updatedBy: deviceId }
-      : { records: loadLocal(), updatedAt: Date.now(), updatedBy: deviceId };
+      : { records: toRemote(loadLocal()), updatedAt: Date.now(), updatedBy: deviceId };
     await setDoc(docRef, body);
     setStatus("✅ 同期オン｜保存しました " + new Date().toLocaleTimeString("ja-JP"), "ok");
   } catch (e) {
@@ -185,13 +191,13 @@ async function connect(code) {
     } else {
       // 初回リンク: リモートとローカルを和集合で統合してから購読開始
       if (snap.exists()) {
-        const remote = snap.data().records || [];
+        const remote = fromRemote(snap.data().records || []);
         const merged = unionRecords(local, remote);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         window.dispatchEvent(new CustomEvent(REMOTE_EVT));
-        await setDoc(docRef, { records: merged, updatedAt: Date.now(), updatedBy: deviceId });
+        await setDoc(docRef, { records: toRemote(merged), updatedAt: Date.now(), updatedBy: deviceId });
       } else {
-        await setDoc(docRef, { records: local, updatedAt: Date.now(), updatedBy: deviceId });
+        await setDoc(docRef, { records: toRemote(local), updatedAt: Date.now(), updatedBy: deviceId });
       }
     }
 
@@ -205,7 +211,7 @@ async function connect(code) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data.payload));
         localStorage.setItem(LOCAL_TS_KEY, String(data.updatedAt || Date.now()));
       } else {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.records || []));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(fromRemote(data.records || [])));
       }
       window.dispatchEvent(new CustomEvent(REMOTE_EVT));
       setStatus("✅ 同期オン｜他の端末から更新を受信 " + new Date().toLocaleTimeString("ja-JP"), "ok");
