@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#11141a">
+<title>学習ノート</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<link rel="stylesheet" href="note.css?v=20261226">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="header-inner">
+    <a href="index.html" class="home-link" title="ホームに戻る">←</a>
+    <h1>📖 学習ノート</h1>
+  </div>
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="list">📖 ノート</button>
+    <button class="tab-btn" data-tab="quiz">❓ 問題</button>
+    <button class="tab-btn" data-tab="data">💾 データ</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ノートの一覧 -->
+  <section id="tab-list" class="tab-panel active">
+    <div class="search-row">
+      <input type="search" id="q" placeholder="全部のノートから探す（例: 短絡比）" autocomplete="off">
+      <button type="button" id="new-page" class="btn-main">＋ 追加</button>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- 1ページを読む -->
+  <section id="tab-page" class="tab-panel">
+    <div class="page-bar">
+      <button type="button" id="page-back" class="btn-sub">← 一覧</button>
+      <span class="spacer"></span>
+      <button type="button" id="page-edit" class="btn-sub">✏️ 直す</button>
+    </div>
+    <div class="card">
+      <p class="note" id="page-sb"></p>
+      <h2 id="page-title" class="page-title"></h2>
+      <div id="page-toc"></div>
+      <!-- 表のページだけで使う。検索欄は作り直さない（日本語入力が壊れるため） -->
+      <div id="table-tools" hidden>
+        <div class="search-row"><input type="search" id="table-q" placeholder="表の中を探す" autocomplete="off">
+          <button type="button" id="row-add" class="btn-sub">＋ 行</button></div>
+        <div id="table-filters" class="filters"></div>
+        <p class="note" id="table-count"></p>
+      </div>
+      <div id="page-body" class="md"></div>
+    </div>
+  </section>
+
+  <!-- 追加・修正 -->
+  <section id="tab-edit" class="tab-panel">
+    <div class="card">
+      <h2 id="edit-h">ノートを追加</h2>
+      <p class="draft-msg" id="draft-msg" hidden>書きかけの内容を戻しました。
+        <button type="button" class="btn-link" id="draft-drop">書きかけを捨てる</button></p>
+      <div class="field-row">
+        <div class="field"><label for="f-t">タイトル</label><input type="text" id="f-t" autocomplete="off"></div>
+        <div class="field"><label for="f-sb">科目</label><input type="text" id="f-sb" list="sb-list" autocomplete="off"><datalist id="sb-list"></datalist></div>
+      </div>
+      <div class="field">
+        <label for="f-tx">本文</label>
+        <textarea id="f-tx" rows="18"></textarea>
+        <details class="help"><summary>書き方</summary>
+          <p><code>## 見出し</code>　<code>- 箇条書き</code>　<code>**太字**</code></p>
+          <p>数式は <code>$V = IR$</code>（文の中）、または <code>$$</code> だけの行で上下をはさむ（1行に大きく）。</p>
+          <p>分数 <code>\frac{a}{b}</code>　根号 <code>\sqrt{x}</code>　添字 <code>x_{1}</code>　べき <code>x^{2}</code></p>
+          <p><code>【問題】</code> と <code>【回答】</code> の行を書くと「❓ 問題」に出ます。</p>
+        </details>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="f-save" class="btn-main">保存</button>
+        <button type="button" id="f-cancel" class="btn-sub">やめる</button>
+        <span class="spacer"></span>
+        <button type="button" id="f-delete" class="btn-danger" hidden>削除</button>
+      </div>
+      <p class="note">書いている途中の内容は、この端末に自動で残ります。</p>
+      <h3 class="detail-h">表示の確認</h3>
+      <div id="preview" class="md"></div>
+    </div>
+  </section>
+
+  <!-- 問題 -->
+  <section id="tab-quiz" class="tab-panel">
+    <div class="card">
+      <div class="chips" id="quiz-sb"></div>
+      <p class="note" id="quiz-count"></p>
+      <div id="quiz-body" class="md"></div>
+      <div class="btn-row">
+        <button type="button" id="quiz-show" class="btn-main">答えを見る</button>
+        <button type="button" id="quiz-next" class="btn-sub">次の問題</button>
+        <span class="spacer"></span>
+        <button type="button" id="quiz-open" class="btn-link">このノートを開く</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- データ -->
+  <section id="tab-data" class="tab-panel">
+    <div class="card">
+      <h2>端末間の同期</h2>
+      <p class="note">同じ「同期コード（合言葉）」を入れた端末どうしで内容が同期されます。下の「ランダムなコードを作る」で作った長いコードを使ってください。</p>
+      <div id="sync-status" class="sync-status">未接続</div>
+      <div class="field"><input type="text" id="sync-code" placeholder="同期コード" autocomplete="off"></div>
+      <div class="btn-row">
+        <button type="button" id="sync-connect" class="btn-main">同期を開始</button>
+        <button type="button" id="sync-disconnect" class="btn-sub" hidden>同期を解除</button>
+        <button type="button" id="sync-gen" class="btn-sub">ランダムなコードを作る</button>
+      </div>
+      <div id="sync-config-box" hidden>
+        <textarea id="sync-config-input" rows="6"></textarea>
+        <button type="button" id="sync-config-save" class="btn-sub">設定を保存</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>取り込み・バックアップ</h2>
+      <p class="note" id="data-count"></p>
+      <p class="note">JSONを読み込むと、まだ無いノートだけを追加します。取り込みは1台だけで行い、他の端末へは同期で配ってください。</p>
+      <div class="btn-row">
+        <label class="btn-main">JSONを読み込む<input type="file" id="import-file" accept=".json,application/json" hidden></label>
+        <button type="button" id="export-json" class="btn-sub">JSONを書き出す</button>
+        <button type="button" id="export-md" class="btn-sub">文章（AI用）を書き出す</button>
+      </div>
+      <p id="io-msg" class="save-msg" hidden></p>
+    </div>
+  </section>
+</main>
+
+<!-- 表の1行を見る・直す -->
+<div id="row-overlay" class="overlay" hidden><div class="dialog" id="row-dialog"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<script src="note.app.js?v=20261226"></script>
+<script>
+  window.SYNC_APP = "note";
+  window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);
+  window.SYNC_NEWER = r => r.m || 0;
+</script>
+<script type="module" src="sync.js?v=20261226"></script>
+</body>
+</html>

@@ -44,6 +44,10 @@ service cloud.firestore {
       allow get, create, update: if request.auth != null;
       allow list, delete: if false;
     }
+    match /note/{docId} {
+      allow get, create, update: if request.auth != null;
+      allow list, delete: if false;
+    }
 
     // ---- 買い物リスト（shopping.html）: 部屋IDが鍵 ----
     // 部屋そのものは一覧させない。部屋IDを知っていれば、その下（items / master_meta / history）は

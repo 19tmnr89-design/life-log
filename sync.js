@@ -72,7 +72,17 @@ function recordFingerprint(r) {
 }
 
 // ローカルとリモートを「和集合」で統合（同期の初回リンク時に、どちらのデータも失わないため）
+// アプリが window.SYNC_NEWER（記録 → 更新時刻）を指定しているときは、同じ記録なら新しい方を残す。
+// 未指定のアプリは従来どおり a（この端末）が勝つ。
 function unionRecords(a, b) {
+  if (typeof window.SYNC_NEWER === "function") {
+    const best = new Map();
+    for (const r of [...a, ...b]) {
+      const fp = recordFingerprint(r), cur = best.get(fp);
+      if (!cur || window.SYNC_NEWER(r) > window.SYNC_NEWER(cur)) best.set(fp, r);
+    }
+    return [...best.values()];
+  }
   const seen = new Set();
   const out = [];
   for (const r of [...a, ...b]) {
