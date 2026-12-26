@@ -56,7 +56,7 @@ service cloud.firestore {
       allow get, create, update: if request.auth != null;
       allow list, delete: if false;
 
-      match /{document=**} {
+      match /{sub}/{docId} { // {document=**} と書くと部屋そのものにも当てはまり、部屋の一覧が取れてしまう
         allow read, write: if request.auth != null;
       }
     }
