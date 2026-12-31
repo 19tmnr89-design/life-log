@@ -632,8 +632,8 @@ Excel の年別実績表はピボットで、元データの一部の行を拾�
 
 2026年9月、`heart-salon` リポジトリで作っていたものをこちらに移設した。
 本人の保険（民間・公的・会社の制度）を整理し、「自分に何かあったら家族のお金がどうなるか」を
-年ごとのグラフで見えるようにするアプリ。要件定義の経緯は移設元に残っている
-（`19tmnr89-design/heart-salon` の `hoken/REQUIREMENTS.md`。このリポジトリには持ってきていない）。
+年ごとのグラフで見えるようにするアプリ。要件定義（`hoken/REQUIREMENTS.md`）は、このリポジトリには
+持ってきていない（移設元の `heart-salon` は2027年1月に削除した）。
 
 ### データの形が他の2つと違う
 
@@ -804,11 +804,10 @@ shopping_lists/{roomId}
   `master-data.js` → `shopping.data.js`、`style.css` → `shopping.css`、`sw.js` → `shopping.sw.js`、
   `manifest.json` → `shopping.manifest.json`、アイコン → `shopping-192.png` / `shopping-512.png`）。
 - `firebase-config.js` は life-log 共通のものを使う（同じプロジェクト）。
-- 旧URL（`heart-salon/shopping/`）には転送だけのページを残した。`?room=` を付けたまま
-  `life-log/shopping.html` に飛ばすので、古い共有リンクやホーム画面のアイコンからも同じ部屋に入れる。
-  旧 Service Worker は、自分のキャッシュを消して登録を解除するだけのものに差し替えた。
+- 旧URL（`heart-salon/shopping/`）には転送ページを置いていたが、2027年1月に `heart-salon` ごと削除した。
+  古い共有リンクやホーム画面のアイコンからは開けない。`life-log/shopping.html` を使う。
 - 同じオリジン（`19tmnr89-design.github.io`）なので、`localStorage` の部屋IDはそのまま引き継がれる。
-  ホーム画面のアイコンは、新しいURLで追加し直すのがおすすめ。
+  ホーム画面のアイコンが旧URLのままなら、新しいURLで追加し直す。
 
 ### 同期されないときの確認
 
