@@ -35,6 +35,9 @@ shopping.css / shopping.sw.js / shopping.manifest.json / shopping-*.png
 
 dokusho.html                         📚 読書・鑑賞記録（本・アニメ・映画の記録・名言メモ・振り返り）
 dokusho.app.js / dokusho.css
+
+note.html                            📖 学習ノート（数式の入るノート・問題・絞り込みできる表）
+note.app.js / note.css
 ```
 
 詳しい設計の経緯・データ形式・落とし穴は [`CLAUDE.md`](./CLAUDE.md) を参照。
@@ -77,3 +80,4 @@ GitHub の Settings → Pages で公開すると、次のURLでアクセスで�
 - `https://<ユーザー名>.github.io/life-log/furusato.html`（ふるさと納税）
 - `https://<ユーザー名>.github.io/life-log/shopping.html`（買い物リスト）
 - `https://<ユーザー名>.github.io/life-log/dokusho.html`（読書・鑑賞記録）
+- `https://<ユーザー名>.github.io/life-log/note.html`（学習ノート）
