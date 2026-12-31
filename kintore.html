@@ -132,7 +132,7 @@
       <h2>🔄 端末間の同期</h2>
       <p class="note">同じ「同期コード（合言葉）」を入れた端末どうしで、記録が自動で同期されます。スマホとPCの両方に同じコードを入れてください。</p>
       <div id="sync-status" class="sync-status">未接続</div>
-      <input type="text" id="sync-code" placeholder="同期コード（例: myGym2026）" autocomplete="off">
+      <input type="text" id="sync-code" placeholder="同期コード" autocomplete="off">
       <button type="button" id="sync-connect" class="btn-main">同期を開始</button>
       <button type="button" id="sync-disconnect" class="btn-sub wide" hidden>同期を解除</button>
 
@@ -161,6 +161,6 @@
 
 <script src="app.js"></script>
 <script>window.SYNC_APP = "kintore";</script>
-<script type="module" src="sync.js"></script>
+<script type="module" src="sync.js?v=20270101"></script>
 </body>
 </html>

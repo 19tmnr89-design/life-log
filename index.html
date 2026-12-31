@@ -35,6 +35,24 @@
     font-size: 10px; color: var(--sub); background: var(--panel2);
     padding: 2px 8px; border-radius: 999px; align-self: flex-start; margin-top: 2px;
   }
+  .sync { margin-top: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0 16px; font-size: 13px; line-height: 1.6; }
+  .sync summary { padding: 14px 0; cursor: pointer; font-size: 15px; font-weight: 700; }
+  .sync summary small { font-weight: 400; font-size: 12px; color: var(--sub); margin-left: 6px; }
+  .sync-body { padding-bottom: 16px; }
+  .sync p { color: var(--sub); margin-bottom: 10px; }
+  .sync p.msg { color: #51cf66; margin: 10px 0 0; }
+  .sync p.msg.err { color: #ffa94d; }
+  .sync input { width: 100%; padding: 11px; font-size: 16px; font-family: ui-monospace, Menlo, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 9px; }
+  .sync button { padding: 10px 14px; font-size: 14px; font-family: inherit; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 9px; cursor: pointer; touch-action: manipulation; }
+  .sync button.main { background: #1c7ed6; border-color: #1c7ed6; color: #fff; font-weight: 700; }
+  .sync .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .sync h2 { font-size: 13px; margin: 16px 0 6px; }
+  .sync li { list-style: none; border-top: 1px solid var(--line); }
+  .sync li a { display: flex; justify-content: space-between; gap: 10px; padding: 10px 2px; color: var(--text); text-decoration: none; }
+  .sync li span:last-child { color: var(--sub); text-align: right; }
+  .sync li .ok { color: #51cf66 !important; }
+  .sync li .wait { color: #ffa94d !important; }
+  [hidden] { display: none !important; }
   footer { margin-top: 28px; color: var(--sub); font-size: 11px; text-align: center; }
 </style>
 </head>
@@ -92,6 +110,27 @@
   </a>
 </div>
 
+<details class="sync" id="sync">
+  <summary>🔄 まとめて同期<small id="s-head"></small></summary>
+  <div class="sync-body">
+    <div id="s-set">
+      <p>1つの同期コードを、全部のアプリで使います（買い物リストは別）。コードを作るのは<b>1台目だけ</b>です。2台目には、1台目と同じコードを入れてください。</p>
+      <input type="text" id="s-code" placeholder="1台目と同じコード" aria-label="共通の同期コード" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <div class="row"><button type="button" class="main" id="s-use">このコードを使う</button><button type="button" id="s-new">1台目: 新しく作る</button></div>
+    </div>
+    <div id="s-now" hidden>
+      <p>この端末の共通コード（全部のアプリを開ける鍵です。人に教えないでください）</p>
+      <input type="password" id="s-show" readonly aria-label="いまの共通コード" autocomplete="off">
+      <div class="row"><button type="button" id="s-eye">表示</button><button type="button" id="s-copy">コピー</button><button type="button" id="s-change">コードを変える</button></div>
+    </div>
+    <p class="msg" id="s-msg" role="status" hidden></p>
+    <h2>アプリの状態</h2>
+    <ul id="s-list"></ul>
+    <div class="row"><button type="button" id="s-again" hidden>全部を共通コードにそろえる</button><button type="button" id="s-backup">全アプリの控えを保存</button></div>
+  </div>
+</details>
+
 <footer>各アプリのデータは端末に保存され、同期コードでスマホ・PC間で共有されます。</footer>
+<script src="index.app.js?v=20270101"></script>
 </body>
 </html>

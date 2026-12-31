@@ -28,6 +28,9 @@ const STORAGE_KEY = `${APP}-log-v1`;
 const CODE_KEY = `${APP}-sync-code`;
 const DEVICE_KEY = `${APP}-device-id`;
 const CFG_KEY = `${APP}-fb-config`;       // UIから貼り付けた設定の保存先
+// ホームの「まとめて同期」（index.app.js）が書く。コードを切り替えるとき、前のコードを PREV に、切り替え待ちの印を PENDING に置く
+const PREV_KEY = `${APP}-sync-prev`;
+const PENDING_KEY = `${APP}-sync-pending`;
 const LOCAL_TS_KEY = `${APP}-local-updated-at`; // replaceモードでのみ使う
 const CHANGED_EVT = `${APP}:changed`;
 const REMOTE_EVT = `${APP}:remote`;
@@ -114,6 +117,12 @@ function isConfigured(cfg) {
     cfg.projectId && !String(cfg.projectId).startsWith("PASTE_");
 }
 
+// 中身が同じかどうかだけを見るための文字列（Firestore は項目の順番を変えて返すので、名前順にそろえる）
+function canon(v) {
+  return JSON.stringify(v, (_, x) => x && typeof x === "object" && !Array.isArray(x)
+    ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
+}
+
 /* -------- Firebase 状態 -------- */
 
 let db = null, auth = null, docRef = null, unsub = null;
@@ -154,17 +163,21 @@ async function pushNow() {
   }
 }
 
+// コードにつなぐ。戻り値は true（つながった）／ false（失敗）／ "refused"（置き換えの確認で「いいえ」）。
+// 取り込みが終わるまで docRef を入れない。先に入れると、その間の保存が、まだ取り込んでいない相手の内容を上書きしてしまう
 async function connect(code) {
-  code = (code || "").trim();
-  if (code.length < 4) { setStatus("同期コードは4文字以上にしてください", "err"); return; }
+  if (unsub) { unsub(); unsub = null; }
+  docRef = null;
+  if (code.length < 4) { setStatus("同期コードは4文字以上にしてください", "err"); return false; }
   setStatus("接続中…", "");
   try {
-    if (!(await ensureFirebase())) { setStatus("Firebase設定が未登録です", "err"); return; }
+    if (!(await ensureFirebase())) { setStatus("Firebase設定が未登録です", "err"); return false; }
     const id = await sha256Hex(APP + ":" + code);
-    docRef = doc(db, APP, id);
+    const ref = doc(db, APP, id);
 
-    const snap = await getDoc(docRef);
+    const snap = await getDoc(ref);
     const local = loadLocal();
+    let synced = localStorage.getItem(STORAGE_KEY); // ここまでは相手と合っている、という内容
 
     if (REPLACE_MODE) {
       // 初回リンク: 配列の和集合ではなく「新しい方で丸ごと置き換え」。
@@ -172,37 +185,40 @@ async function connect(code) {
       if (snap.exists() && snap.data().payload !== undefined) {
         const remote = snap.data().payload;
         const remoteAt = snap.data().updatedAt || 0;
-        const differs = JSON.stringify(local) !== JSON.stringify(remote);
+        const differs = canon(local) !== canon(remote);
         if (differs && remoteAt > localUpdatedAt()) {
           const ok = confirm(
             "同期先に、この端末より新しい内容があります。\n" +
             "この端末の内容を、同期先の内容で置き換えますか？\n\n" +
             "（置き換える前に、データ画面からJSONを書き出しておくと元に戻せます）");
-          if (!ok) { setStatus("同期を中止しました", "err"); docRef = null; return; }
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
+          if (!ok) { setStatus("同期を中止しました", "err"); return "refused"; }
+          synced = JSON.stringify(remote);
+          localStorage.setItem(STORAGE_KEY, synced);
           localStorage.setItem(LOCAL_TS_KEY, String(remoteAt));
           window.dispatchEvent(new CustomEvent(REMOTE_EVT));
         } else if (differs) {
-          await setDoc(docRef, { payload: local, updatedAt: Date.now(), updatedBy: deviceId });
+          await setDoc(ref, { payload: local, updatedAt: Date.now(), updatedBy: deviceId });
         }
       } else if (local != null) {
-        await setDoc(docRef, { payload: local, updatedAt: Date.now(), updatedBy: deviceId });
+        await setDoc(ref, { payload: local, updatedAt: Date.now(), updatedBy: deviceId });
       }
     } else {
       // 初回リンク: リモートとローカルを和集合で統合してから購読開始
       if (snap.exists()) {
         const remote = fromRemote(snap.data().records || []);
         const merged = unionRecords(local, remote);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        synced = JSON.stringify(merged);
+        localStorage.setItem(STORAGE_KEY, synced);
         window.dispatchEvent(new CustomEvent(REMOTE_EVT));
-        await setDoc(docRef, { records: toRemote(merged), updatedAt: Date.now(), updatedBy: deviceId });
+        await setDoc(ref, { records: toRemote(merged), updatedAt: Date.now(), updatedBy: deviceId });
       } else {
-        await setDoc(docRef, { records: toRemote(local), updatedAt: Date.now(), updatedBy: deviceId });
+        await setDoc(ref, { records: toRemote(local), updatedAt: Date.now(), updatedBy: deviceId });
       }
     }
 
-    if (unsub) unsub();
-    unsub = onSnapshot(docRef, snap2 => {
+    docRef = ref;
+    if (localStorage.getItem(STORAGE_KEY) !== synced) schedulePush(); // つないでいる間に保存された分を送る
+    unsub = onSnapshot(ref, snap2 => {
       if (!snap2.exists()) return;
       const data = snap2.data();
       if (data.updatedBy === deviceId) return; // 自分の書き込みは無視（ループ防止）
@@ -217,18 +233,37 @@ async function connect(code) {
       setStatus("✅ 同期オン｜他の端末から更新を受信 " + new Date().toLocaleTimeString("ja-JP"), "ok");
     }, err => setStatus("⚠️ 同期エラー: " + (err.code || err.message), "err"));
 
-    localStorage.setItem(CODE_KEY, code);
     setStatus("✅ 同期オン（コード: " + code + "）｜この端末は同期されています", "ok");
     updateButtons(true);
+    return true;
   } catch (e) {
     setStatus("接続失敗: " + (e.code || e.message), "err");
+    return false;
   }
+}
+
+// 同期を始める。コードを切り替えた直後なら、先に前のコードで最新の内容を受け取ってから、新しいコードへ移る
+let starting = false, refused = false;
+async function start(code) {
+  if (starting) return;
+  code = (code || "").trim();
+  starting = true;
+  try {
+    const prev = localStorage.getItem(PREV_KEY);
+    if (prev && prev !== code && (await connect(prev)) === false) return; // 前の内容を受け取れないうちは移らない（次に開いたときにやり直す）
+    const ok = await connect(code);
+    refused = ok === "refused";
+    if (ok !== true) return;
+    localStorage.setItem(CODE_KEY, code);
+    localStorage.removeItem(PREV_KEY);
+    localStorage.removeItem(PENDING_KEY);
+  } finally { starting = false; }
 }
 
 function disconnect() {
   if (unsub) { unsub(); unsub = null; }
   docRef = null;
-  localStorage.removeItem(CODE_KEY);
+  for (const k of [CODE_KEY, PREV_KEY, PENDING_KEY]) localStorage.removeItem(k);
   setStatus("未接続", "");
   updateButtons(false);
 }
@@ -272,7 +307,7 @@ function initUI() {
 
   const conn = document.getElementById("sync-connect");
   const disc = document.getElementById("sync-disconnect");
-  if (conn) conn.addEventListener("click", () => connect(document.getElementById("sync-code").value));
+  if (conn) conn.addEventListener("click", () => start(document.getElementById("sync-code").value));
   if (disc) disc.addEventListener("click", disconnect);
 
   // ローカル変更 → Push
@@ -280,13 +315,16 @@ function initUI() {
     // replaceモードは「新しい方」の判定にこの時刻を使うので、Pushの前に必ず記録する
     if (REPLACE_MODE) localStorage.setItem(LOCAL_TS_KEY, String(Date.now()));
     schedulePush();
+    // 圏外で開いてつながっていないときは、保存を機につなぎ直す（取り込んでから送る）
+    const code = localStorage.getItem(CODE_KEY);
+    if (!docRef && code && !REPLACE_MODE && !refused) start(code);
   });
 
   // 保存済みコードがあれば自動再接続
   const saved = localStorage.getItem(CODE_KEY);
   if (saved) {
     document.getElementById("sync-code").value = saved;
-    connect(saved);
+    start(saved);
   } else {
     setStatus(configured ? "未接続" : "Firebase設定が未登録です", configured ? "" : "err");
   }

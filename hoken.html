@@ -322,7 +322,7 @@
       <p class="note">同じ「同期コード（合言葉）」を入れた端末どうしで内容が同期されます。</p>
       <div id="sync-status" class="sync-status">未接続</div>
       <div class="field">
-        <input type="text" id="sync-code" placeholder="同期コード（例: hoken2026）" autocomplete="off">
+        <input type="text" id="sync-code" placeholder="同期コード" autocomplete="off">
       </div>
       <div class="btn-row">
         <button type="button" id="sync-connect" class="btn-main">同期を開始</button>
@@ -396,6 +396,6 @@
   window.SYNC_APP = "hoken";
   window.SYNC_MODE = "replace"; // データが「レコードの配列」ではなく「1つのオブジェクト」なので置換モード
 </script>
-<script type="module" src="sync.js"></script>
+<script type="module" src="sync.js?v=20270101"></script>
 </body>
 </html>

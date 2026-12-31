@@ -8,6 +8,7 @@ Firebaseによる同期コードでスマホ・PC間で共有されます。
 
 ```
 index.html            ホーム（各アプリへのリンク集）
+index.app.js          ホームの「まとめて同期」（1つの同期コードを全アプリに配る）
 sync.js               端末間同期（Firebase Firestore・全アプリ共通）
 firebase-config.js    Firebase接続設定（共通）
 firestore.rules       Firestoreのセキュリティルール（全アプリ分。変えるときはこの全文を公開する）
@@ -60,7 +61,8 @@ yaritai.app.js / yaritai.css
 3. 保存時に `window.dispatchEvent(new CustomEvent("<appname>:changed"))` を発火する
 4. HTMLに同期UI（`#sync-status` `#sync-code` `#sync-connect` など）を置き、
    `sync.js` を読み込む前に `window.SYNC_APP = "<appname>"`（必要なら `SYNC_MODE` も）を指定する
-5. リモート反映は `window.addEventListener("<appname>:remote", ...)` で受けて再描画する
+5. `index.app.js` の `SYNC_APPS` に足す（まとめて同期の対象になる）
+6. リモート反映は `window.addEventListener("<appname>:remote", ...)` で受けて再描画する
 
 同期は `window.SYNC_APP` ごとに Firestore コレクション・保存キーが分かれるため、
 1つのFirebaseプロジェクトで全アプリを独立して同期できます。
