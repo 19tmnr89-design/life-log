@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#11141a">
+<title>やりたいことリスト</title>
+<link rel="stylesheet" href="yaritai.css?v=20270101">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="header-inner">
+    <a href="index.html" class="home-link" title="ホームに戻る">←</a>
+    <h1>🎯 やりたいことリスト</h1>
+  </div>
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="list">🎯 リスト</button>
+    <button class="tab-btn" data-tab="review">📊 振り返り</button>
+    <button class="tab-btn" data-tab="data">💾 データ</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ その年のリスト ============ -->
+  <section id="tab-list" class="tab-panel active">
+    <div class="card">
+      <div class="year-row">
+        <button type="button" id="year-prev" class="year-arrow" aria-label="前の年">‹</button>
+        <h2 id="year-label"></h2>
+        <button type="button" id="year-next" class="year-arrow" aria-label="次の年">›</button>
+      </div>
+      <div id="progress"></div>
+    </div>
+
+    <div id="carry-banner"></div>
+
+    <!-- 入力欄は作り直さない（日本語の変換中に文字が崩れるため） -->
+    <form id="add-form" class="card add-form">
+      <input type="text" id="add-t" placeholder="やりたいことを書く" aria-label="やりたいこと" autocomplete="off" enterkeyhint="done">
+      <select id="add-c" aria-label="分類"></select>
+      <button type="submit" class="btn-main">追加</button>
+    </form>
+
+    <div id="star-box"></div>
+    <div class="chips" id="filter"></div>
+    <div id="list"></div>
+  </section>
+
+  <!-- ============ 振り返り ============ -->
+  <section id="tab-review" class="tab-panel">
+    <div class="card">
+      <h2>年ごと</h2>
+      <p class="note">年を押すと、下にその年の中身が出ます。「やめた」ものは数えていません。</p>
+      <div id="rev-years"></div>
+    </div>
+    <div class="card" id="rev-year"></div>
+    <div class="card">
+      <h2>全部の年から探す</h2>
+      <input type="search" id="rev-q" placeholder="例: 温泉" aria-label="全部の年から探す" autocomplete="off">
+      <div id="rev-hits"></div>
+    </div>
+  </section>
+
+  <!-- ============ データ ============ -->
+  <section id="tab-data" class="tab-panel">
+    <div class="card">
+      <h2>端末間の同期</h2>
+      <p class="note">同じ「同期コード（合言葉）」を入れた端末どうしで内容が同期されます。下の「ランダムなコードを作る」で作った長いコードを使ってください。</p>
+      <div id="sync-status" class="sync-status">未接続</div>
+      <div class="field"><input type="text" id="sync-code" placeholder="同期コード" aria-label="同期コード" autocomplete="off"></div>
+      <div class="btn-row">
+        <button type="button" id="sync-connect" class="btn-main">同期を開始</button>
+        <button type="button" id="sync-disconnect" class="btn-sub" hidden>同期を解除</button>
+        <button type="button" id="sync-gen" class="btn-sub">ランダムなコードを作る</button>
+      </div>
+      <div id="sync-config-box" hidden>
+        <textarea id="sync-config-input" rows="6"></textarea>
+        <button type="button" id="sync-config-save" class="btn-sub">設定を保存</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>AIに渡す文章</h2>
+      <p class="note">全部の年のリストを、AIが読みやすい文章にします。理由とひとことも入ります。</p>
+      <div class="btn-row">
+        <button type="button" id="copy-md" class="btn-main">文章をコピー</button>
+        <button type="button" id="export-md" class="btn-sub">ファイルに書き出す</button>
+      </div>
+      <p id="md-msg" class="save-msg" hidden></p>
+      <textarea id="md-text" rows="10" readonly aria-label="AIに渡す文章" hidden></textarea>
+    </div>
+    <div class="card">
+      <h2>取り込み・バックアップ</h2>
+      <p class="note" id="data-count"></p>
+      <p class="note">JSONを読み込むと、まだ無いものだけを追加します。取り込みは1台だけで行い、他の端末へは同期で配ってください。</p>
+      <div class="btn-row">
+        <label class="btn-main">JSONを読み込む<input type="file" id="import-file" accept=".json,application/json" multiple hidden></label>
+        <button type="button" id="export-json" class="btn-sub">JSONを書き出す</button>
+      </div>
+      <p id="io-msg" class="save-msg" hidden></p>
+    </div>
+  </section>
+</main>
+
+<!-- 1件を見る・直す／前の年から持ち越す -->
+<div id="overlay" class="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="yaritai.app.js?v=20270101"></script>
+<script>
+  window.SYNC_APP = "yaritai";
+  window.SYNC_FINGERPRINT = r => r.id || JSON.stringify(r);
+  window.SYNC_NEWER = r => r.m || 0;
+</script>
+<script type="module" src="sync.js?v=20261227"></script>
+</body>
+</html>

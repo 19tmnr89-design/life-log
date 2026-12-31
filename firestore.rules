@@ -11,6 +11,8 @@
 //   hoken           もしもシート      life-log/hoken.html     （sync.js, SYNC_MODE=replace）
 //   furusato        ふるさと納税シート life-log/furusato.html  （sync.js）
 //   dokusho         読書記録          life-log/dokusho.html   （sync.js）
+//   note            学習ノート        life-log/note.html      （sync.js）
+//   yaritai         やりたいことリスト life-log/yaritai.html   （sync.js）
 //   shopping_lists  買い物リスト      life-log/shopping.html  （部屋ID + サブコレクション）
 //
 // 方針
@@ -45,6 +47,10 @@ service cloud.firestore {
       allow list, delete: if false;
     }
     match /note/{docId} {
+      allow get, create, update: if request.auth != null;
+      allow list, delete: if false;
+    }
+    match /yaritai/{docId} {
       allow get, create, update: if request.auth != null;
       allow list, delete: if false;
     }

@@ -38,6 +38,9 @@ dokusho.app.js / dokusho.css
 
 note.html                            📖 学習ノート（数式の入るノート・問題・絞り込みできる表）
 note.app.js / note.css
+
+yaritai.html                         🎯 やりたいことリスト（年ごとのやりたいこと・できたこと・持ち越し）
+yaritai.app.js / yaritai.css
 ```
 
 詳しい設計の経緯・データ形式・落とし穴は [`CLAUDE.md`](./CLAUDE.md) を参照。
@@ -81,3 +84,4 @@ GitHub の Settings → Pages で公開すると、次のURLでアクセスで�
 - `https://<ユーザー名>.github.io/life-log/shopping.html`（買い物リスト）
 - `https://<ユーザー名>.github.io/life-log/dokusho.html`（読書・鑑賞記録）
 - `https://<ユーザー名>.github.io/life-log/note.html`（学習ノート）
+- `https://<ユーザー名>.github.io/life-log/yaritai.html`（やりたいことリスト）
