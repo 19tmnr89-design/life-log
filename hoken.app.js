@@ -1522,6 +1522,8 @@ function init() {
   /* 他の端末から同期で届いたとき */
   window.addEventListener("hoken:remote", () => {
     DATA = load();
+    // 中身が届いたら、空の端末で自動で開いた入力ウィザードは閉じる（開いたままだと、空欄を保存して届いた内容を消してしまう）
+    if (isSetUp() && $("wizard-overlay")) $("wizard-overlay").hidden = true;
     renderAll();
   });
 

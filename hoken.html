@@ -391,11 +391,13 @@
 
 <script src="hoken.data.js"></script>
 <script src="hoken.sim.js"></script>
-<script src="hoken.app.js"></script>
+<script src="hoken.app.js?v=20270101"></script>
 <script>
   window.SYNC_APP = "hoken";
   window.SYNC_MODE = "replace"; // データが「レコードの配列」ではなく「1つのオブジェクト」なので置換モード
+  // 内容が食い違ったときの確認画面に出す目印
+  window.SYNC_SUMMARY = d => `保険 ${(d.policies || []).length}件・子ども ${(d.children || []).length}人・資産 ${(d.assets || []).length}件`;
 </script>
-<script type="module" src="sync.js?v=20270101"></script>
+<script type="module" src="sync.js?v=20270101b"></script>
 </body>
 </html>

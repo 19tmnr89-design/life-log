@@ -32,6 +32,7 @@ const CFG_KEY = `${APP}-fb-config`;       // UIから貼り付けた設定の保
 const PREV_KEY = `${APP}-sync-prev`;
 const PENDING_KEY = `${APP}-sync-pending`;
 const LOCAL_TS_KEY = `${APP}-local-updated-at`; // replaceモードでのみ使う
+const BASE_KEY = `${APP}-synced-at`;            // 同上
 const CHANGED_EVT = `${APP}:changed`;
 const REMOTE_EVT = `${APP}:remote`;
 
@@ -65,6 +66,20 @@ function loadLocal() {
 // replaceモード用: この端末でローカルが最後に変更された時刻
 function localUpdatedAt() {
   return Number(localStorage.getItem(LOCAL_TS_KEY) || 0);
+}
+
+// replaceモード用: 最後に同期先とそろったときの、同期先の更新時刻（0 = まだ分からない）
+function syncedAt() { return Number(localStorage.getItem(BASE_KEY) || 0); }
+function setSyncedAt(at) { if (REPLACE_MODE) localStorage.setItem(BASE_KEY, String(at)); }
+
+// replaceモード用: どちらの内容を使うかを選んでもらう。"remote" / "local" / null（決めない）
+function chooseSide(local, localAt, remote, remoteAt) {
+  const line = (v, at) => (typeof window.SYNC_SUMMARY === "function" ? window.SYNC_SUMMARY(v) + "\n" : "") +
+    "最後の変更: " + (at ? new Date(at).toLocaleString("ja-JP") : "不明");
+  const both = "【同期先】\n" + line(remote, remoteAt) + "\n\n【この端末】\n" + line(local, localAt);
+  if (confirm("同期先とこの端末で、内容が違います。\n\n" + both + "\n\nOK → 同期先の内容を使う（この端末の内容は消えます）\nキャンセル → 次の確認へ")) return "remote";
+  if (confirm("では、この端末の内容を使いますか？\n\n" + both + "\n\nOK → この端末の内容を使う（同期先の内容は消えます）\nキャンセル → 何も変えない")) return "local";
+  return null;
 }
 
 function recordFingerprint(r) {
@@ -153,10 +168,12 @@ function schedulePush() {
 async function pushNow() {
   if (!docRef) return;
   try {
+    const at = Date.now();
     const body = REPLACE_MODE
-      ? { payload: loadLocal(), updatedAt: Date.now(), updatedBy: deviceId }
-      : { records: toRemote(loadLocal()), updatedAt: Date.now(), updatedBy: deviceId };
+      ? { payload: loadLocal(), updatedAt: at, updatedBy: deviceId }
+      : { records: toRemote(loadLocal()), updatedAt: at, updatedBy: deviceId };
     await setDoc(docRef, body);
+    setSyncedAt(at);
     setStatus("✅ 同期オン｜保存しました " + new Date().toLocaleTimeString("ja-JP"), "ok");
   } catch (e) {
     setStatus("⚠️ 同期エラー: " + (e.code || e.message), "err");
@@ -180,27 +197,32 @@ async function connect(code) {
     let synced = localStorage.getItem(STORAGE_KEY); // ここまでは相手と合っている、という内容
 
     if (REPLACE_MODE) {
-      // 初回リンク: 配列の和集合ではなく「新しい方で丸ごと置き換え」。
-      // 中身が食い違うときだけ確認する（データを黙って消さないため）。
-      if (snap.exists() && snap.data().payload !== undefined) {
-        const remote = snap.data().payload;
-        const remoteAt = snap.data().updatedAt || 0;
-        const differs = canon(local) !== canon(remote);
-        if (differs && remoteAt > localUpdatedAt()) {
-          const ok = confirm(
-            "同期先に、この端末より新しい内容があります。\n" +
-            "この端末の内容を、同期先の内容で置き換えますか？\n\n" +
-            "（置き換える前に、データ画面からJSONを書き出しておくと元に戻せます）");
-          if (!ok) { setStatus("同期を中止しました", "err"); return "refused"; }
-          synced = JSON.stringify(remote);
-          localStorage.setItem(STORAGE_KEY, synced);
-          localStorage.setItem(LOCAL_TS_KEY, String(remoteAt));
-          window.dispatchEvent(new CustomEvent(REMOTE_EVT));
-        } else if (differs) {
-          await setDoc(ref, { payload: local, updatedAt: Date.now(), updatedBy: deviceId });
-        }
-      } else if (local != null) {
-        await setDoc(ref, { payload: local, updatedAt: Date.now(), updatedBy: deviceId });
+      // 1つのオブジェクトなので混ぜ合わせはできない。どちらか一方だけが変わったと分かるときは黙ってそろえ、
+      // 両方変わった・どちらが正しいか分からないときは本人に選んでもらう（更新時刻だけで決めると、
+      // 中身の無い端末で画面を閉じただけの「新しい」内容が、同期先を黙って上書きしてしまう）。
+      const data = snap.exists() ? snap.data() : {};
+      const remote = data.payload == null ? null : data.payload;
+      const remoteAt = data.updatedAt || 0, base = syncedAt();
+      let use = null;
+      if (remote === null) use = local === null ? null : "local";
+      else if (canon(local) === canon(remote)) setSyncedAt(remoteAt);
+      else if (local === null) use = "remote";
+      else if (base && remoteAt === base && localUpdatedAt() > base) use = "local";   // この端末だけが変わった
+      else if (base && remoteAt > base && localUpdatedAt() <= base) use = "remote";   // 同期先だけが変わった
+      else {
+        use = chooseSide(local, localUpdatedAt(), remote, remoteAt);
+        if (!use) { setStatus("どちらの内容を使うか決まっていません。この画面を開き直すと、もう一度選べます（内容は変えていません）", "err"); return "refused"; }
+      }
+      if (use === "remote") {
+        synced = JSON.stringify(remote);
+        localStorage.setItem(STORAGE_KEY, synced);
+        localStorage.setItem(LOCAL_TS_KEY, String(remoteAt));
+        setSyncedAt(remoteAt);
+        window.dispatchEvent(new CustomEvent(REMOTE_EVT));
+      } else if (use === "local") {
+        const at = Date.now();
+        await setDoc(ref, { payload: local, updatedAt: at, updatedBy: deviceId });
+        setSyncedAt(at);
       }
     } else {
       // 初回リンク: リモートとローカルを和集合で統合してから購読開始
@@ -226,6 +248,7 @@ async function connect(code) {
         if (data.payload === undefined) return;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data.payload));
         localStorage.setItem(LOCAL_TS_KEY, String(data.updatedAt || Date.now()));
+        setSyncedAt(data.updatedAt || 0);
       } else {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(fromRemote(data.records || [])));
       }
@@ -313,7 +336,7 @@ function initUI() {
   // ローカル変更 → Push
   window.addEventListener(CHANGED_EVT, () => {
     // replaceモードは「新しい方」の判定にこの時刻を使うので、Pushの前に必ず記録する
-    if (REPLACE_MODE) localStorage.setItem(LOCAL_TS_KEY, String(Date.now()));
+    if (REPLACE_MODE) localStorage.setItem(LOCAL_TS_KEY, String(Math.max(Date.now(), syncedAt() + 1)));
     schedulePush();
     // 圏外で開いてつながっていないときは、保存を機につなぎ直す（取り込んでから送る）
     const code = localStorage.getItem(CODE_KEY);
